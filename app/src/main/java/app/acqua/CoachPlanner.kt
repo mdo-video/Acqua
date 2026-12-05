@@ -10,7 +10,7 @@ object CoachPlanner {
     fun build(enabled: Boolean, goal: Int, effective: Int, raw: Int,
               now: Long, start: Long, end: Long, quiet: Boolean, qFrom: Long, qTo: Long,
               snoozeUntil: Long, lastDrink: Long, lastReminder: Long,
-              preferredGap: Int): Schedule {
+              preferredGap: Int, preferredPortion: Int = 200): Schedule {
         val done = maxOf(0, effective, raw)
         val left = (goal - done).coerceAtLeast(0)
         val gap = preferredGap.coerceIn(60, 180)
@@ -22,6 +22,7 @@ object CoachPlanner {
         val expected = (goal * elapsed.toDouble() / span).toInt()
         // A deficit can shorten a preferred interval, but never below one hour.
         val activeGap = if (done + 150 < expected) minOf(gap, 75) else gap
+        val portionCap = if (done + 150 < expected) 200 else preferredPortion.coerceIn(100, 200)
         val step = activeGap * MIN
         var t = maxOf(now, start, snoozeUntil, maxOf(lastDrink, lastReminder) + step)
         val candidates = mutableListOf<Long>()
@@ -40,7 +41,7 @@ object CoachPlanner {
             if (projected >= atExpected + 100) return@forEachIndexed
             val count = candidates.size - index
             val share = (rest + count - 1) / count
-            val portion = minOf(rest, (share / 50 * 50).coerceIn(50, 200))
+            val portion = minOf(rest, (share / 50 * 50).coerceIn(50, portionCap))
             if (portion < 50) return@forEachIndexed
             slots.add(Slot(at, portion))
             rest -= portion

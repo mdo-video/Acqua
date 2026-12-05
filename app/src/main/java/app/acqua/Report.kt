@@ -123,7 +123,7 @@ object Report {
         val vals = dailyTotals(m, days)
         val df = SimpleDateFormat("dd/MM/yyyy", loc)
         val sb = StringBuilder("\uFEFF")
-        sb.append("Data;Bevute;Totale ml;Obiettivo ml;Percentuale\r\n")
+        sb.append("Data;Bevute;Volume analcolico ml;Obiettivo ml;Percentuale\r\n")
         days.forEachIndexed { i, d ->
             val g = m.goalAt(d.time)
             sb.append(df.format(d)).append(';').append(counts[key.format(d)] ?: 0).append(';')
@@ -138,7 +138,7 @@ object Report {
     fun csvEntries(ctx: Context, m: Model, per: Period): File {
         val end = Calendar.getInstance().apply { timeInMillis = per.to; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
         val df = SimpleDateFormat("dd/MM/yyyy;HH:mm:ss", loc)
-        val sb = StringBuilder("\uFEFFData;Ora;Bevanda;Volume ml;Idratazione stimata ml\r\n")
+        val sb = StringBuilder("\uFEFFData;Ora;Bevanda;Volume ml;Volume analcolico ml\r\n")
         m.entries.filter { it.ts >= per.from && it.ts < end }.sortedBy { it.ts }.forEach { e ->
             sb.append(df.format(Date(e.ts))).append(';').append(e.drink.label).append(';').append(e.ml).append(';').append(e.eff).append("\r\n")
         }
@@ -186,7 +186,7 @@ object Report {
         val df = SimpleDateFormat("d MMM yyyy", loc)
         cv.drawText(df.format(days.first()) + " - " + df.format(days.last()), 40f, 122f, p(col("#98CBFF"), 12f))
 
-        val labels = listOf("Media giornaliera", "Obiettivo", "Giorni in target", "Idratazione stimata")
+        val labels = listOf("Media giornaliera", "Obiettivo", "Giorni in target", "Volume analcolico")
         val values = listOf(litri(avg) + " L", litri(goal) + " L", "$hit/$n", litri(total) + " L")
         val cw = (W - 80 - 36) / 4f
         for (k in 0..3) {
@@ -275,7 +275,7 @@ object Report {
             c2.drawText("Dettaglio giornaliero", 40f, 56f, p(Color.WHITE, 24f, true))
             c2.drawText("Dal più recente · percentuale rispetto all'obiettivo di ogni giorno", 40f, 76f, p(col("#CDE5FF"), 11f))
             c2.drawText("Giorno", 48f, 116f, p(primary, 10f, true))
-            c2.drawText("Idratazione", 190f, 116f, p(primary, 10f, true))
+            c2.drawText("Analcolici", 190f, 116f, p(primary, 10f, true))
             c2.drawText("Obiettivo", 290f, 116f, p(primary, 10f, true))
             val first = pi * ROWS
             val last = minOf(n, first + ROWS)

@@ -3,7 +3,7 @@ package app.acqua
 import java.util.Calendar
 
 object CoachHabits {
-    data class Pattern(val days: Int, val morning: Int, val afternoon: Int, val evening: Int, val gap: Int)
+    data class Pattern(val days: Int, val morning: Int, val afternoon: Int, val evening: Int, val gap: Int, val portion: Int, val forecast: HabitForecast.Estimate?)
     private fun weekend(ts: Long): Boolean {
         val d = Calendar.getInstance().apply { timeInMillis = ts }.get(Calendar.DAY_OF_WEEK)
         return d == Calendar.SATURDAY || d == Calendar.SUNDAY
@@ -15,9 +15,15 @@ object CoachHabits {
         val matching = grouped.filterKeys { weekend(it) == weekend(now) }
         val days = if (matching.size >= 3) matching else grouped
         val bands = IntArray(3)
+        val portions = mutableListOf<Int>()
+        val rest = mutableListOf<Int>()
+        fun minute(ts: Long): Int = Calendar.getInstance().apply { timeInMillis = ts }.let { it.get(Calendar.HOUR_OF_DAY)*60 + it.get(Calendar.MINUTE) }
+        val nowMinute = minute(now)
         val gaps = mutableListOf<Int>()
         days.values.forEach { entries ->
             val sorted = entries.sortedBy { it.ts }
+            rest.add(sorted.filter { minute(it.ts) > nowMinute }.sumOf { it.eff })
+            portions.addAll(sorted.map { it.ml })
             sorted.forEach {
                 val h = Calendar.getInstance().apply { timeInMillis = it.ts }.get(Calendar.HOUR_OF_DAY)
                 bands[if (h < 12) 0 else if (h < 18) 1 else 2] += it.ml
@@ -29,13 +35,16 @@ object CoachHabits {
         }
         val sum = bands.sum().coerceAtLeast(1)
         val median = if (gaps.isEmpty()) 75 else gaps.sorted()[gaps.size / 2]
-        return Pattern(days.size, bands[0]*100/sum, bands[1]*100/sum, bands[2]*100/sum, median)
+        val today = m.entries.filter { it.ts in end..now }.sumOf { it.eff }
+        return Pattern(days.size, bands[0]*100/sum, bands[1]*100/sum, bands[2]*100/sum, median, HabitForecast.portion(portions), HabitForecast.estimate(today, rest))
     }
     fun localGap(m: Model, now: Long): Int {
         val p = pattern(m, now)
         val base = m.everyMin.coerceIn(60, 180)
         if (p.days < 3) return base
-        return minOf(base, p.gap.coerceIn(60, 90))
+        val learned = minOf(base, p.gap.coerceIn(60, 90))
+        val morning = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY) < 12
+        return if (morning && p.evening >= 40) minOf(learned, 75) else learned
     }
     fun summary(p: Pattern): String =
         "Giorni registrati: ${p.days}; percentuale mattina ${p.morning}, pomeriggio ${p.afternoon}, sera ${p.evening}; intervallo mediano ${p.gap.coerceIn(30, 240)} minuti."

@@ -166,32 +166,39 @@ fun Profile(m: Model, first: Boolean, done: () -> Unit) {
     var kg by remember { mutableStateOf(m.weight.toString()) }
     var act by remember { mutableStateOf(m.activity) }
     val w = kg.toIntOrNull()?.coerceIn(30, 200) ?: 70
-    val goal = calcGoal(w, act)
+    var goal by remember { mutableStateOf(if (first) HydrationScience.DEFAULT_GOAL else m.goalMl) }
     Column(
         Modifier.fillMaxSize().systemBarsPadding().padding(24.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Text("Il tuo profilo", style = MaterialTheme.typography.headlineMedium)
-        Text("Calcoliamo il tuo obiettivo giornaliero", color = cs.onSurfaceVariant)
+        Text("Scegli un obiettivo di registrazione, non una prescrizione medica.", color = cs.onSurfaceVariant)
         OutlinedTextField(
             value = kg, onValueChange = { kg = it.filter(Char::isDigit).take(3) },
             label = { Text("Peso (kg)") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth()
         )
-        Text("Attività fisica")
+        Text("Attività fisica (non modifica automaticamente l’obiettivo)")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Bassa", "Media", "Alta").forEachIndexed { i, t ->
                 FilterChip(selected = act == i, onClick = { act = i }, label = { Text(t) })
             }
         }
+        Text("Riferimenti orientativi per adulti sani", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HydrationScience.referenceGoals.forEach { target ->
+                FilterChip(selected = goal == target, onClick = { goal = target }, label = { Text("$target ml") })
+            }
+        }
+        Text("EFSA indica circa 1,5–2 L di acqua da bere al giorno come riferimento generale. Il fabbisogno totale include anche il cibo. Segui eventuali indicazioni cliniche personali.", color = cs.onSurfaceVariant)
         Card(
             colors = CardDefaults.cardColors(containerColor = cs.primaryContainer, contentColor = cs.onPrimaryContainer),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(24.dp)) {
-                Text("Obiettivo giornaliero")
-                Text("${litri(goal)} L", style = MaterialTheme.typography.displaySmall)
+                Text("Obiettivo giornaliero scelto")
+                Text("$goal ml", style = MaterialTheme.typography.displaySmall)
                 Text("Modificabile in ogni momento")
             }
         }
@@ -204,9 +211,9 @@ fun Profile(m: Model, first: Boolean, done: () -> Unit) {
         ) { Text("Continua") }
         if (first) {
             TextButton(
-                onClick = { m.goalMl = 2000; m.profileDone = true; m.save(); Reminder.schedule(c); done() },
+                onClick = { m.goalMl = HydrationScience.DEFAULT_GOAL; m.profileDone = true; m.save(); Reminder.schedule(c); done() },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Salta (usa 2 L)") }
+            ) { Text("Salta (usa 1.750 ml)") }
         } else {
             TextButton(onClick = done, modifier = Modifier.fillMaxWidth()) { Text("Annulla") }
         }
@@ -256,13 +263,13 @@ fun Today(m: Model, a: MainActivity) {
                         strokeCap = StrokeCap.Round)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("$done", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                        Text("ml equivalenti", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("ml analcolici", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                         Text("di ${m.goalMl} ml", color = cs.onSurfaceVariant)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricTile("Mancano", "$remaining ml", Modifier.weight(1f))
-                    MetricTile("Liquidi bevuti", "$rawMl ml", Modifier.weight(1f))
+                    MetricTile("Volume totale", "$rawMl ml", Modifier.weight(1f))
                 }
                 Text(if (remaining == 0) "Hai raggiunto il tuo obiettivo. Nessun recupero necessario."
                     else "Distribuisci le bevute durante la giornata.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -466,7 +473,7 @@ fun EntryDialog(
                 }
                 if (kind != 0) {
                     Text(
-                        "Conta il ${Math.round(DRINKS[kind].coef * 100)}% rispetto all'acqua",
+                        if (kind == 4) "Registrato nello storico, escluso dall’obiettivo analcolico." else "Il volume registrato conta per intero. Non significa acqua pura o assorbita.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -621,10 +628,10 @@ fun History(m: Model, a: MainActivity) {
                     Text("$volume ml · ${volume * 100 / totalRaw}%")
                 }
                 LinearProgressIndicator(progress = { volume.toFloat() / totalRaw }, modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)))
-                Text("${item.value.sumOf { it.eff }} ml equivalenti", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("${item.value.sumOf { it.eff }} ml analcolici", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text("Il volume bevuto e il contributo stimato all'idratazione sono mostrati separatamente.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
+        Text("Le bevande analcoliche sono conteggiate per volume; l’alcol resta nello storico. I dati storici sono ricalcolati con la nuova convenzione.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
         BadgesSection(m)
     }
 }
@@ -719,7 +726,10 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             var manual by remember(m.goalMl) { mutableStateOf(m.goalMl.toString()) }
             OutlinedTextField(value = manual, onValueChange = { manual = it.filter(Char::isDigit).take(4) }, label = { Text("Obiettivo (ml)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
             Button(enabled = manual.toIntOrNull()?.let { it in 1000..6000 } == true, onClick = { m.goalMl = manual.toInt(); commit() }) { Text("Salva obiettivo") }
-            Text("Stima orientativa, non una prescrizione medica.", color = cs.onSurfaceVariant)
+            Text("Il tuo obiettivo resta invariato finché non lo modifichi. Riferimento generale: 1.500–2.000 ml; non è una prescrizione. In caso di restrizioni di liquidi, segui il medico.", color = cs.onSurfaceVariant)
+            val sourceUri = androidx.compose.ui.platform.LocalUriHandler.current
+            TextButton(onClick = { sourceUri.openUri("https://www.efsa.europa.eu/it/safe2eat/your-nutrition-needs") }) { Text("Fonte EFSA") }
+            TextButton(onClick = { sourceUri.openUri("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/") }) { Text("Fonte NHS") }
         }
         if (section == 1) Sect("Hydration Coach") {
             Row(verticalAlignment = Alignment.CenterVertically) {

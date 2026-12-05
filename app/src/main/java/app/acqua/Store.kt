@@ -11,14 +11,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
-// Quanto una bevanda conta per l'obiettivo rispetto all'acqua (valori indicativi)
+// Convenzione di registrazione dei liquidi, non una misura dell'assorbimento.
 data class Drink(val key: String, val label: String, val coef: Double)
 
 val DRINKS = listOf(
     Drink("acqua", "Acqua", 1.0),
-    Drink("te", "Tè o tisana", 0.9),
-    Drink("caffe", "Caffè", 0.8),
-    Drink("succo", "Succo", 0.7),
+    Drink("te", "Tè o tisana", 1.0),
+    Drink("caffe", "Caffè", 1.0),
+    Drink("succo", "Succo", 1.0),
     Drink("alcol", "Alcol", 0.0)
 )
 
@@ -28,8 +28,8 @@ fun drinkIndex(key: String?): Int =
 data class Entry(val ts: Long, val ml: Int, val kind: Int = 0) {
     val drink: Drink get() = DRINKS.getOrElse(kind) { DRINKS[0] }
 
-    // ml che contano davvero per l'obiettivo
-    val eff: Int get() = Math.round(ml * drink.coef).toInt()
+    // Volume di bevande analcoliche registrato, non acqua assorbita.
+    val eff: Int get() = HydrationScience.countedMl(ml, kind)
 }
 
 fun startOfDay(ts: Long): Long = Calendar.getInstance().apply {
@@ -37,7 +37,6 @@ fun startOfDay(ts: Long): Long = Calendar.getInstance().apply {
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
-fun calcGoal(kg: Int, act: Int): Int = ((kg * 30 + listOf(0, 300, 600)[act.coerceIn(0, 2)]) / 100 * 100).coerceIn(1500, 4500)
 
 fun entriesToJson(l: List<Entry>): JSONArray {
     val a = JSONArray()

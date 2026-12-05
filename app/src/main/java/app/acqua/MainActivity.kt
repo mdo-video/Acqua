@@ -371,7 +371,6 @@ class MainActivity : ComponentActivity() {
                 val act = o.optInt("activity", m.activity).coerceIn(0, 2)
                 m.weight = kg
                 m.activity = act
-                m.goalMl = calcGoal(kg, act)
                 m.save()
                 Reminder.schedule(this)
             }
@@ -445,7 +444,7 @@ Azioni disponibili dentro "actions" (usale solo quando l'utente chiede di fare q
 {"type":"remove_last"} annulla l'ultima bevuta di oggi
 {"type":"clear_today"} cancella tutte le bevute di oggi
 {"type":"set_goal","ml":2500} imposta l'obiettivo giornaliero in ml
-{"type":"set_profile","kg":70,"activity":1} peso in kg e attività 0 bassa, 1 media, 2 alta: ricalcola l'obiettivo
+{"type":"set_profile","kg":70,"activity":1} peso in kg e attività 0 bassa, 1 media, 2 alta: non modifica l’obiettivo
 {"type":"set_reminders","enabled":true,"start":9,"end":22,"every_minutes":90,"quiet_enabled":true,"quiet_from":13,"quiet_to":14} promemoria: ore di inizio e fine, ogni tot minuti (da 30 a 360), pausa senza promemoria tra due ore (tutti i campi opzionali)
 {"type":"propose_add","ml":330,"drink":"acqua"} propone una quantità stimata, che l'utente conferma con un pulsante
 {"type":"save_favorite","name":"Borraccia","ml":750,"drink":"acqua"} salva una bevanda preferita (massimo 6)
@@ -459,7 +458,7 @@ Usa come fonte più precisa la quantità scritta sull'etichetta o i dati del dat
 Per ogni foto usa propose_add con il tipo di bevanda (drink); anche quando la capacità è certa, non significa che sia stata bevuta. Non dichiarare azioni già eseguite: l’app richiede conferma esplicita.
 Se la quantità è solo una tua stima dall'immagine, NON usare add: usa propose_add e nel reply spiega la stima con un intervallo; l'utente conferma con un pulsante.
 Per le domande, i consigli o l'analisi dei dati lascia "actions" vuoto e rispondi nel campo reply.
-Se la bevanda non è acqua (caffè, tè, succo, alcol) registra il volume reale con il campo drink giusto: l'app calcola da sola quanto conta per l'obiettivo (caffè 80%, tè 90%, succo 70%, alcol 0%).
+Registra il volume reale con il tipo giusto: tutte le bevande analcoliche contano per il loro volume; l’alcol resta nello storico ma non nell’obiettivo. Non è una misura dell’assorbimento. Non prescrivere obiettivi o recuperi; un riferimento generale EFSA è 1,5–2 L di acqua da bere, non un target individuale. Segui eventuali restrizioni mediche. Non suggerire set_goal se non richiesto esplicitamente.
 Stato attuale dell'app:
 Data e ora: $now
 Obiettivo giornaliero: ${m.goalMl} ml

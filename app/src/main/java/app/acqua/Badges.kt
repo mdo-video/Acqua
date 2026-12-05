@@ -95,9 +95,8 @@ fun WeatherCard(m: Model) {
     val t = m.tempMax ?: return
     if (!m.weatherOn) return
     val cs = MaterialTheme.colorScheme
-    val extra = when { t >= 30 -> 500; t >= 25 -> 250; else -> 0 }
-    val msg = if (extra > 0) "Oggi massima ${t}°C: aggiungi circa $extra ml al tuo obiettivo."
-    else "Oggi massima ${t}°C: il tuo obiettivo va bene così."
+    val msg = if (t >= 25) "Oggi massima ${t}°C: il caldo può aumentare le esigenze. Fai pause regolari, segui la sete e le indicazioni personali. Nessun aumento automatico dell’obiettivo."
+    else "Oggi massima ${t}°C. Continua a bere regolarmente secondo le tue esigenze."
     Card(
         colors = CardDefaults.cardColors(containerColor = cs.primaryContainer, contentColor = cs.onPrimaryContainer),
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp)

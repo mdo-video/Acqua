@@ -108,7 +108,7 @@ fun HydrationCoachCard(m: Model, now: Long) {
                         Text("$expected ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Registrati equivalenti", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("Registrati analcolici", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                         Text("$effective ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -138,12 +138,38 @@ fun HydrationCoachCard(m: Model, now: Long) {
                     if (planned.slots.size > 4) TextButton(onClick = { expanded = !expanded }) {
                         Text(if (expanded) "Mostra meno" else "Tutte le ${planned.slots.size} opportunità")
                     }
-                    Text("Proiezione se segui il piano: ${effective + planned.slots.sumOf { it.ml }} ml equivalenti. Non è una previsione fisiologica.",
+                    Text("Proiezione se segui il piano: ${effective + planned.slots.sumOf { it.ml }} ml analcolici. Non è una previsione fisiologica.",
                         color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Nessuna altra bevuta programmata in questa fascia. Segui la sete e le eventuali indicazioni del medico.", color = cs.onSurfaceVariant)
                 }
                 if (planned.unscheduledMl > 0) Text("${planned.unscheduledMl} ml del target non programmati: non occorre recuperarli a forza.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Surface(shape = RoundedCornerShape(16.dp), color = cs.primary.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Previsione dalle abitudini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        val forecast = pattern.forecast
+                        if (forecast == null) {
+                            Text("Servono almeno 5 giorni con registrazioni comparabili.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("${forecast.median} ml", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text("Intervallo storico centrale: ${forecast.lower}–${forecast.upper} ml · ${forecast.days} giorni", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            Text("Stima di quanto potresti registrare oggi, basata sulle giornate passate. Non misura l'idratazione.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (pattern.days >= 3) {
+                            val bands = listOf("Mattina" to pattern.morning, "Pomeriggio" to pattern.afternoon, "Sera" to pattern.evening)
+                            bands.forEach { (name, percent) ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(name, Modifier.width(85.dp), style = MaterialTheme.typography.labelMedium)
+                                    Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(5.dp)).background(cs.primary.copy(alpha = 0.13f))) {
+                                        Box(Modifier.fillMaxWidth((percent / 100f).coerceIn(0f,1f)).height(7.dp).background(cs.primary))
+                                    }
+                                    Text("$percent%", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            Text("Porzione abituale usata dal piano: fino a ${pattern.portion} ml. Se le bevute sono concentrate la sera, il piano privilegia la regolarità mattutina.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                    }
+                }
                 val aiActive = useAi && m.coachAiDay == day
                 Text(if (busy) "Gemini sta personalizzando il ritmo…" else if (aiActive) "Ritmo adattato da Gemini · ${planned.gapMinutes} min" else "Ritmo locale adattivo · ${planned.gapMinutes} min",
                     color = cs.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
