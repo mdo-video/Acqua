@@ -1,6 +1,35 @@
 package app.acqua
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.ImeAction
+import kotlin.math.sin
+import kotlin.math.PI
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -130,7 +159,7 @@ fun App(m: Model, a: MainActivity) {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
-                        if (!imeOpen) NavigationBar {
+                        if (!imeOpen) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                             listOf(
                                 "Oggi" to Icons.Default.Home,
                                 "Storico" to Icons.Default.DateRange,
@@ -139,7 +168,8 @@ fun App(m: Model, a: MainActivity) {
                             ).forEachIndexed { i, (t, ic) ->
                                 NavigationBarItem(
                                     selected = tab == i, onClick = { tab = i },
-                                    icon = { Icon(ic, contentDescription = null) }, label = { Text(t) }
+                                    icon = { Icon(ic, contentDescription = null) }, label = { Text(t) },
+                                    colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedTextColor = MaterialTheme.colorScheme.primary)
                                 )
                             }
                         }
@@ -995,44 +1025,74 @@ fun Assistant(m: Model, a: MainActivity) {
             }
         }
     ) {
-        var text by remember { mutableStateOf("") }
+        var text by rememberSaveable { mutableStateOf("") }
         var menu by remember { mutableStateOf(false) }
-        val scroll = rememberScrollState()
-        LaunchedEffect(m.chat.size, m.aiBusy) { scroll.animateScrollTo(scroll.maxValue) }
-        Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp).padding(top = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { drawer.open() } }) {
-                    Icon(Icons.Default.Menu, contentDescription = "Chat")
+        val list = rememberLazyListState()
+        val messages = m.chat.mapNotNull { (user, raw) ->
+            if (!user && AssistantPolicy.isLegacyStatus(raw)) null
+            else (user to if (user) raw else AssistantPolicy.cleanLegacy(raw)).takeIf { it.second.isNotBlank() }
+        }
+        val pending = m.proposal != null || m.pendingActions.isNotEmpty() || m.confirmClear
+        val ready = !m.aiBusy && !pending && (text.isNotBlank() || m.pendingPhoto != null)
+        fun send() { if (ready) { val msg = text.trim(); text = ""; a.askAi(msg) } }
+        LaunchedEffect(m.chat.size, m.aiBusy, pending, m.curId) {
+            val count = messages.size + if (m.aiBusy) 1 else 0
+            if (count > 0) list.animateScrollToItem(count - 1)
+        }
+        Column(Modifier.fillMaxSize().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Conversazioni") }
+                AssistantMark()
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text("Assistente", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (m.aiBusy) "Elaborazione in corso" else if (m.aiKey.isBlank()) "Modalità offline" else "Acqua AI · Gemini",
+                        color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 }
-                Text("Assistente", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                IconButton(onClick = { m.newChat() }, enabled = !m.aiBusy) {
-                    Icon(Icons.Default.Add, contentDescription = "Nuova chat")
-                }
+                IconButton(onClick = { m.newChat(); text = "" }, enabled = !m.aiBusy) { Icon(Icons.Default.Add, "Nuova chat") }
             }
-            if (m.chat.isEmpty()) {
-                Text(
-                    if (m.aiKey.isBlank()) "Puoi registrare bevande con una frase anche offline. Per le funzioni avanzate aggiungi la chiave API in Opzioni > App."
-                    else "Scrivi cosa hai bevuto, manda una foto o chiedi di cambiare qualcosa",
-                    color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                )
-            }
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                m.chat.forEach { (user, t) ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (user) cs.primaryContainer else cs.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth(0.85f).align(if (user) Alignment.End else Alignment.Start)
-                    ) { Text(t, Modifier.padding(12.dp)) }
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            if (messages.isEmpty() && !m.aiBusy && !pending) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    AssistantMark()
+                    Text("Come posso aiutarti?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 12.dp))
+                    Text("Registra una bevuta o chiedi informazioni sulla tua giornata.", color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+                    listOf("Quanto dovrei bere?", "Come sto andando oggi?", "Registra una bevuta").forEachIndexed { index, label ->
+                        OutlinedButton(onClick = { if(index == 2) text = "Ho bevuto " else a.askAi(label) },
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)) { Text(label) }
+                    }
                 }
-                if (m.aiBusy) Text("...", color = cs.onSurfaceVariant)
+            } else {
+                LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    items(messages) { (user, t) ->
+                        if (user) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Surface(shape = RoundedCornerShape(topStart=22.dp, topEnd=22.dp, bottomStart=22.dp, bottomEnd=6.dp),
+                                    color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, modifier = Modifier.widthIn(max = 300.dp)) {
+                                    Text(t, Modifier.padding(horizontal=15.dp, vertical=11.dp), style = MaterialTheme.typography.bodyLarge)
+                                }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                                AssistantMark()
+                                Column(Modifier.weight(1f).padding(top=2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text("Acqua", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.primary)
+                                    Text(t, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                                }
+                            }
+                        }
+                    }
+                    if (m.aiBusy) item { AssistantTyping() }
+                }
             }
             m.proposal?.let { pml ->
                 Surface(
                     shape = RoundedCornerShape(14.dp), color = cs.primaryContainer,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${pml.ml} ml · ${DRINKS[pml.kind].label}", Modifier.weight(1f))
@@ -1047,8 +1107,8 @@ fun Assistant(m: Model, a: MainActivity) {
             if (m.pendingActions.isNotEmpty()) {
                 Surface(shape = RoundedCornerShape(14.dp), color = cs.primaryContainer, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("Azioni da confermare")
-                        m.pendingActions.forEach { action -> Text(actionSummary(action), style = MaterialTheme.typography.bodySmall) }
+                        Text("Verifica prima di eseguire", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        m.pendingActions.forEach { action -> Text(actionSummary(action), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 3.dp)) }
                         Row {
                             Button(onClick = { a.confirmAiActions() }) { Text("Conferma") }
                             TextButton(onClick = { m.pendingActions = emptyList() }) { Text("Annulla") }
@@ -1084,34 +1144,89 @@ fun Assistant(m: Model, a: MainActivity) {
                     }
                 }
             }
-            Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it },
-                    placeholder = { Text(if (m.pendingPhoto != null) "Aggiungi un commento" else "Es. ho bevuto 330 ml") },
-                    maxLines = 3, modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(6.dp))
-                OutlinedButton(
-                    onClick = { a.listen() }, enabled = !m.aiBusy,
-                    contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(48.dp)
-                ) { Text("🎤") }
-                Spacer(Modifier.width(6.dp))
-                Box {
-                    OutlinedButton(
-                        onClick = { menu = true }, enabled = !m.aiBusy,
-                        contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(48.dp)
-                    ) { Text("📷") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Scatta una foto") }, onClick = { menu = false; a.takePhoto() })
-                        DropdownMenuItem(text = { Text("Scegli dalla galleria") }, onClick = { menu = false; a.pickPhoto() })
+            Surface(color = cs.surface, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal=12.dp, vertical=8.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    Surface(shape=RoundedCornerShape(26.dp), color=cs.surfaceContainer, modifier=Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal=10.dp, vertical=5.dp)) {
+                            BasicTextField(value=text, onValueChange={text=it}, enabled=!m.aiBusy&&!pending,
+                                textStyle=MaterialTheme.typography.bodyLarge.copy(color=cs.onSurface),
+                                cursorBrush=SolidColor(cs.primary), maxLines=5,
+                                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),
+                                keyboardActions=KeyboardActions(onSend={send()}),
+                                modifier=Modifier.fillMaxWidth().heightIn(min=38.dp,max=130.dp).padding(horizontal=9.dp,vertical=8.dp),
+                                decorationBox={inner -> Box {
+                                    if(text.isEmpty()) Text(if(pending) "Conferma o annulla l’azione" else if(m.aiBusy) "Attendi la risposta…" else "Scrivi un messaggio",
+                                        style=MaterialTheme.typography.bodyLarge,color=cs.onSurfaceVariant)
+                                    inner()
+                                }})
+                            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                                Box {
+                                    IconButton(onClick={menu=true},enabled=!m.aiBusy&&!pending) { Icon(Icons.Default.Add,"Allega foto") }
+                                    DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                                        DropdownMenuItem(text={Text("Scatta una foto")},onClick={menu=false;a.takePhoto()})
+                                        DropdownMenuItem(text={Text("Scegli dalla galleria")},onClick={menu=false;a.pickPhoto()})
+                                    }
+                                }
+                                IconButton(onClick={a.listen()},enabled=!m.aiBusy&&!pending) { AssistantMic() }
+                                Spacer(Modifier.weight(1f))
+                                FilledIconButton(onClick={send()},enabled=ready,modifier=Modifier.size(44.dp)) {
+                                    Icon(Icons.Default.Send,"Invia messaggio",modifier=Modifier.size(20.dp))
+                                }
+                            }
+                        }
                     }
+                    Text("Consigli orientativi, non prescrizioni mediche.",Modifier.align(Alignment.CenterHorizontally),
+                        style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
                 }
-                Spacer(Modifier.width(6.dp))
-                Button(
-                    onClick = { a.askAi(text.trim()); text = "" },
-                    enabled = !m.aiBusy && (text.isNotBlank() || m.pendingPhoto != null),
-                    contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.height(48.dp)
-                ) { Text("Invia") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantMark() {
+    val cs = MaterialTheme.colorScheme
+    Surface(Modifier.size(34.dp), shape=RoundedCornerShape(12.dp), color=cs.primaryContainer) {
+        Canvas(Modifier.padding(8.dp)) {
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width*.5f,size.height*.04f)
+                cubicTo(size.width*.35f,size.height*.28f,size.width*.08f,size.height*.52f,size.width*.08f,size.height*.65f)
+                cubicTo(size.width*.08f,size.height*.88f,size.width*.28f,size.height*.98f,size.width*.5f,size.height*.98f)
+                cubicTo(size.width*.72f,size.height*.98f,size.width*.92f,size.height*.88f,size.width*.92f,size.height*.65f)
+                cubicTo(size.width*.92f,size.height*.52f,size.width*.65f,size.height*.28f,size.width*.5f,size.height*.04f)
+                close()
+            }
+            drawPath(p,cs.onPrimaryContainer)
+        }
+    }
+}
+@Composable
+private fun AssistantMic() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(22.dp).semantics { contentDescription="Microfono" }) {
+        val w=size.width; val h=size.height; val stroke=1.8.dp.toPx()
+        drawRoundRect(color,Offset(w*.34f,h*.08f),Size(w*.32f,h*.55f),CornerRadius(w*.16f),style=Stroke(stroke))
+        drawArc(color,0f,180f,false,Offset(w*.17f,h*.33f),Size(w*.66f,h*.47f),style=Stroke(stroke,cap=StrokeCap.Round))
+        drawLine(color,Offset(w*.5f,h*.80f),Offset(w*.5f,h*.94f),stroke,StrokeCap.Round)
+        drawLine(color,Offset(w*.32f,h*.94f),Offset(w*.68f,h*.94f),stroke,StrokeCap.Round)
+    }
+}
+@Composable
+private fun AssistantTyping() {
+    val cs=MaterialTheme.colorScheme
+    val pulse=rememberInfiniteTransition(label="assistant thinking")
+    val phase by pulse.animateFloat(0f,1f,infiniteRepeatable(tween(1100,easing=LinearEasing)),label="dots")
+    Row(Modifier.fillMaxWidth().semantics { contentDescription="L'assistente sta elaborando la risposta" },
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        AssistantMark()
+        Surface(shape=RoundedCornerShape(18.dp),color=cs.surfaceContainer) {
+            Row(Modifier.padding(horizontal=14.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                repeat(3) { index ->
+                    val alpha=(0.30+0.70*(sin(phase*2*PI-index*1.1)+1)/2).toFloat()
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(cs.primary.copy(alpha=alpha)))
+                }
+                Spacer(Modifier.width(5.dp))
+                Text("Sto elaborando…",color=cs.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
             }
         }
     }

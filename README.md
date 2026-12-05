@@ -24,3 +24,7 @@ Nuovi profili: scelta esplicita di un riferimento generale 1500/1750/2000 ml, no
 
 ## Context Engine (prima parte)
 Modalità standard, lavoro, riposo e automatico feriale/festivo; finestre configurabili indipendenti, usate da coach e promemoria, incluso il passaggio al giorno successivo. Sessione di attività con pausa dei promemoria ordinari indipendente dallo snooze. Esposizione al caldo confermata dall'utente, valida solo per il giorno: modifica esclusivamente l'intervallo del coach, mai l'obiettivo; la massima prevista è un dato contestuale, non esposizione misurata. Cache meteo giornaliera. Health Connect non ancora integrato: la versione stabile richiede compileSdk 36 e AGP >=8.9.1, migrazione separata. Fonti: https://developer.android.com/health-and-fitness/health-connect/get-started e https://www.cdc.gov/extreme-heat/prevention/.
+
+
+## Assistente – revisione UX
+Nuova schermata Compose con lista lazy, compositore multilinea, icone vettoriali, indicatore di elaborazione animato, conferme distinte e feedback specifico. Le vecchie frasi tecniche sono nascoste nella UI senza cancellare lo storico. Le domande dirette sul fabbisogno usano il riferimento generale EFSA offline; il target può essere cambiato solo su richiesta quantitativa esplicita e con conferma, non per suggerimento autonomo di Gemini. L'animazione indica l'attesa, non streaming della risposta. Nessuna nuova dipendenza.

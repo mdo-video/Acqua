@@ -328,7 +328,7 @@ class Model private constructor(c: Context) {
 
     fun newChat() {
         if (aiBusy) return
-        proposal = null; pendingActions = emptyList()
+        proposal = null; pendingActions = emptyList(); confirmClear = false
         saveChat()
         chat.clear()
         pendingPhoto = null
@@ -338,7 +338,7 @@ class Model private constructor(c: Context) {
 
     fun openChat(id: Long) {
         if (aiBusy) return
-        proposal = null; pendingActions = emptyList()
+        proposal = null; pendingActions = emptyList(); confirmClear = false
         saveChat()
         val c = convs.firstOrNull { it.id == id } ?: return
         chat.clear()
@@ -350,7 +350,7 @@ class Model private constructor(c: Context) {
 
     fun deleteChat(id: Long) {
         if (aiBusy) return
-        if (curId == id) { proposal = null; pendingActions = emptyList() }
+        if (curId == id) { proposal = null; pendingActions = emptyList(); confirmClear = false }
         delConvs = delConvs + id
         convs = convs.filter { it.id != id }
         if (curId == id) {

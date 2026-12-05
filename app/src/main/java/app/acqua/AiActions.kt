@@ -13,6 +13,10 @@ fun actionSummary(o: JSONObject): String {
         "set_profile" -> "Profilo: ${o.optInt("kg")} kg, attività ${o.optInt("activity")}"
         "save_favorite" -> "Salva ${o.optString("name")} · ${o.optInt("ml")} ml · ${DRINKS[drinkIndex(o.optString("drink"))].label}"
         "remove_favorite" -> "Elimina preferito: ${o.optString("name")}"
+        "set_reminders" -> "Aggiorna promemoria e fasce orarie"
+        "set_theme" -> "Tema: " + listOf("Sistema", "Chiaro", "Scuro").getOrElse(o.optInt("value")) { "Sistema" }
+        "export_pdf" -> "Esporta report PDF"
+        "export_csv" -> "Esporta report CSV"
         "sync" -> "Sincronizza Google Drive"
         else -> "$type: ${o.toString().take(500)}"
     }

@@ -1,0 +1,28 @@
+package app.acqua
+
+import java.util.Locale
+
+object AssistantPolicy {
+    private fun normalized(s: String) = s.lowercase(Locale.ITALY).trim().replace('’', '\'')
+    fun isIntakeQuestion(s: String): Boolean {
+        val t = normalized(s)
+        if (Regex("""\b(ho bevuto|hai bevuto|bevuto oggi|quanto manca|quanti ml mancano)\b""").containsMatchIn(t) &&
+            !Regex("""\b(dovrei|devo|dovrebbe|bisogno|fabbisogno)\b""").containsMatchIn(t)) return false
+        return Regex("""\b(quanto|quanta|quanti|quante)\b.{0,70}\b(bere|bevo|acqua|liquidi)\b""").containsMatchIn(t) ||
+            Regex("""\b(fabbisogno idrico|fabbisogno di acqua|obiettivo consigliato|obiettivo ideale|obiettivo giusto|quale obiettivo)\b""").containsMatchIn(t)
+    }
+    fun isFollowUp(s: String): Boolean = normalized(s).trimEnd('?', '.', '!') in
+        setOf("allora", "allor", "quindi", "in pratica", "per me", "e per me", "sì", "si")
+    fun explicitGoal(s: String): Int? {
+        val t=normalized(s)
+        if(t.contains('?') || Regex("""\b(non|quanto|quanta|dovrei|consigli|se)\b""").containsMatchIn(t)) return null
+        val m=Regex("""^(?:per favore[ ,]+)?(?:imposta|cambia|modifica|metti|porta|fissa)[ ]+(?:il mio |il |l'|la mia |la )?(?:obiettivo|target)(?: giornaliero)?(?: a| su| di| a:)?:?\s*(\d+(?:[.,]\d+)?)\s*(ml|millilitri|l|litri|litro)\s*[.!]?$""").matchEntire(t) ?: return null
+        val value=m.groupValues[1].replace(',','.').toDoubleOrNull() ?: return null
+        val ml=if(m.groupValues[2] in listOf("l","litri","litro")) value*1000 else value
+        return ml.toInt().takeIf { ml.isFinite() && ml==it.toDouble() && it in 1000..6000 }
+    }
+    fun intakeReply(goal: Int): String =
+        "Come riferimento generale, per adulti sani EFSA indica circa 1,5–2 L di acqua da bere al giorno. Il fabbisogno totale comprende anche l'acqua degli alimenti.\n\nIl tuo obiettivo registrato è $goal ml: non è una prescrizione medica. Peso e sedentarietà da soli non giustificano un target personalizzato. Distribuisci i liquidi nella giornata, senza forzare recuperi, e segui eventuali indicazioni del medico."
+    fun cleanLegacy(text: String): String = text.replace("\nNessuna azione in elenco eseguita: verifica e conferma.", "").trim()
+    fun isLegacyStatus(text: String): Boolean = text.trim() in setOf("Azioni confermate.", "Nessuna azione in elenco eseguita: verifica e conferma.")
+}

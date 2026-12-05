@@ -287,6 +287,17 @@ class MainActivity : ComponentActivity() {
         val shown = if (photo != null) "📷 " + text.ifBlank { "Foto" } else text
         model.addMsg(true, shown)
         if (photo == null) {
+            val goal = AssistantPolicy.explicitGoal(text)
+            if (goal != null) {
+                model.pendingActions = listOf(JSONObject().put("type", "set_goal").put("ml", goal))
+                model.addMsg(false, "Puoi modificare il tuo obiettivo registrato a $goal ml. Conferma solo se è adatto alle tue esigenze.")
+                return
+            }
+            val previous = model.chat.dropLast(1).lastOrNull { it.first }?.second.orEmpty()
+            if (AssistantPolicy.isIntakeQuestion(text) || (AssistantPolicy.isFollowUp(text) && AssistantPolicy.isIntakeQuestion(previous))) {
+                model.addMsg(false, AssistantPolicy.intakeReply(model.goalMl))
+                return
+            }
             val local = LocalCommand.parse(text)
             if (local != null) {
                 model.proposal = Model.Proposal(local.ml, local.kind)
@@ -299,7 +310,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         model.aiBusy = true
-        vm.askAi(model.aiKey, aiSystem(), model.chat.toList(), photo, text, model.aiModel)
+        val cleanHistory = model.chat.filterNot { !it.first && AssistantPolicy.isLegacyStatus(it.second) }
+            .map { (user, message) -> user to if (user) message else AssistantPolicy.cleanLegacy(message) }
+        vm.askAi(model.aiKey, aiSystem(), cleanHistory, photo, text, model.aiModel)
     }
 
     // Arriva dal ViewModel (anche dopo una rotazione dello schermo)
@@ -317,13 +330,18 @@ class MainActivity : ComponentActivity() {
             val o = acts.optJSONObject(i) ?: continue
             when (o.optString("type")) {
                 "propose_add" -> runAction(o)?.let { notes += it }
-                else -> pending += o
+                "set_goal" -> notes += "Per modificare il target, indica esplicitamente la quantità (es. imposta obiettivo a 1750 ml)."
+                "add", "remove_last", "clear_today", "set_profile", "set_reminders", "save_favorite",
+                "remove_favorite", "set_theme", "sync", "export_pdf", "export_csv" -> pending += o
+                else -> Unit
             }
         }
         model.pendingActions = pending
-        if (pending.isNotEmpty()) notes += "Nessuna azione in elenco eseguita: verifica e conferma."
-        val reply = r.optString("reply", "").ifBlank { "Fatto." }
-        model.addMsg(false, (listOf(reply) + notes).joinToString("\n"))
+        val reply = AssistantPolicy.cleanLegacy(r.optString("reply", "")).ifBlank {
+            if (pending.isNotEmpty() || model.proposal != null) "Controlla la proposta qui sotto."
+            else "Non ho ricevuto una risposta utilizzabile. Riprova."
+        }
+        model.addMsg(false, (listOf(reply) + notes).joinToString("\n\n"))
         model.aiBusy = false
         if (model.linked) startSync(allowPrompt = false)
     }
@@ -332,10 +350,25 @@ class MainActivity : ComponentActivity() {
     fun confirmAiActions() {
         val actions = model.pendingActions
         model.pendingActions = emptyList()
-        val notes = actions.mapNotNull { o ->
-            try { runAction(o) } catch (e: Exception) { "Azione non riuscita." }
+        if (actions.isEmpty()) return
+        val notes = actions.map { o ->
+            try {
+                runAction(o) ?: when(o.optString("type")) {
+                    "add" -> "Registrati ${o.optInt("ml")} ml di ${DRINKS[drinkIndex(o.optString("drink"))].label.lowercase()}."
+                    "set_goal" -> "Obiettivo aggiornato a ${model.goalMl} ml."
+                    "remove_last" -> "Ultima bevuta rimossa."
+                    "set_profile" -> "Profilo aggiornato; obiettivo invariato."
+                    "set_reminders" -> "Promemoria aggiornati."
+                    "sync" -> "Sincronizzazione richiesta."
+                    "export_pdf", "export_csv" -> "Esportazione richiesta."
+                    "save_favorite" -> "Preferito salvato."
+                    "remove_favorite" -> "Preferito rimosso."
+                    "set_theme" -> "Tema aggiornato."
+                    else -> "Operazione completata."
+                }
+            } catch (e: Exception) { "Azione non riuscita." }
         }
-        model.addMsg(false, if (notes.isEmpty()) "Azioni confermate." else notes.joinToString("\n"))
+        model.addMsg(false, notes.joinToString("\n"))
         if (model.linked) startSync(allowPrompt = false)
     }
 
@@ -443,7 +476,7 @@ Azioni disponibili dentro "actions" (usale solo quando l'utente chiede di fare q
 {"type":"add","ml":330,"minutes_ago":0,"drink":"acqua"} aggiunge una bevuta (minutes_ago è opzionale; drink è opzionale: acqua, te, caffe, succo oppure alcol)
 {"type":"remove_last"} annulla l'ultima bevuta di oggi
 {"type":"clear_today"} cancella tutte le bevute di oggi
-{"type":"set_goal","ml":2500} imposta l'obiettivo giornaliero in ml
+Non produrre azioni set_goal: l'app gestisce direttamente solo una richiesta esplicita con quantità. Le precedenti risposte della conversazione non costituiscono indicazioni scientifiche. Non ripetere obiettivi suggeriti in passato; non dedurre un fabbisogno individuale dal peso.
 {"type":"set_profile","kg":70,"activity":1} peso in kg e attività 0 bassa, 1 media, 2 alta: non modifica l’obiettivo
 {"type":"set_reminders","enabled":true,"start":9,"end":22,"every_minutes":90,"quiet_enabled":true,"quiet_from":13,"quiet_to":14} promemoria: ore di inizio e fine, ogni tot minuti (da 30 a 360), pausa senza promemoria tra due ore (tutti i campi opzionali)
 {"type":"propose_add","ml":330,"drink":"acqua"} propone una quantità stimata, che l'utente conferma con un pulsante
