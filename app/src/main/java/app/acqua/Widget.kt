@@ -12,6 +12,10 @@ import android.widget.RemoteViews
 
 class AddReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (i.hasExtra("snooze")) {
+            Reminder.snooze(c, i.getIntExtra("snooze", 30))
+            return
+        }
         val mode = i.getStringExtra("mode")
         if (mode != null) {
             // Tasti Altro / liquido / Indietro: cambia solo la notifica, non registra nulla
@@ -22,6 +26,7 @@ class AddReceiver : BroadcastReceiver() {
         val kind = i.getIntExtra("kind", 0)
         if (ml !in 1..5000 || kind !in DRINKS.indices) return
         Model.get(c).addEntry(ml, kind = kind)
+        Reminder.reschedule(c)
         c.getSystemService(NotificationManager::class.java).cancel(1)
     }
 }

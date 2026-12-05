@@ -86,6 +86,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -101,18 +102,18 @@ import java.util.Locale
 private val Light = lightColorScheme(
     primary = Color(0xFF00639B), onPrimary = Color.White,
     primaryContainer = Color(0xFFCDE5FF), onPrimaryContainer = Color(0xFF001D32),
-    background = Color(0xFFFDFCFF), surface = Color(0xFFFDFCFF),
+    background = Color(0xFFF3F7FA), surface = Color(0xFFFFFFFF),
     onBackground = Color(0xFF1A1C1E), onSurface = Color(0xFF1A1C1E),
     surfaceVariant = Color(0xFFDEE3EB), onSurfaceVariant = Color(0xFF41484D),
-    surfaceContainer = Color(0xFFF0F4F9)
+    surfaceContainer = Color(0xFFFFFFFF)
 )
 private val Dark = darkColorScheme(
     primary = Color(0xFF98CBFF), onPrimary = Color(0xFF003354),
     primaryContainer = Color(0xFF004A77), onPrimaryContainer = Color(0xFFCDE5FF),
-    background = Color(0xFF1A1C1E), surface = Color(0xFF1A1C1E),
+    background = Color(0xFF101A23), surface = Color(0xFF182630),
     onBackground = Color(0xFFE2E2E6), onSurface = Color(0xFFE2E2E6),
     surfaceVariant = Color(0xFF41484D), onSurfaceVariant = Color(0xFFC1C7CE),
-    surfaceContainer = Color(0xFF24272A)
+    surfaceContainer = Color(0xFF20313E)
 )
 
 @Composable
@@ -133,8 +134,8 @@ fun App(m: Model, a: MainActivity) {
                             listOf(
                                 "Oggi" to Icons.Default.Home,
                                 "Storico" to Icons.Default.DateRange,
-                                "AI" to Icons.Default.Star,
-                                "Impostazioni" to Icons.Default.Settings
+                                "Assistente" to Icons.Default.Star,
+                                "Opzioni" to Icons.Default.Settings
                             ).forEachIndexed { i, (t, ic) ->
                                 NavigationBarItem(
                                     selected = tab == i, onClick = { tab = i },
@@ -230,61 +231,77 @@ fun Today(m: Model, a: MainActivity) {
     val hm = SimpleDateFormat("HH:mm", Locale.ITALY)
     var editing by remember { mutableStateOf<Entry?>(null) }
     var adding by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState())) {
-        Text(
-            SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(Date()).replaceFirstChar { it.uppercase() },
-            color = cs.onSurfaceVariant
-        )
-        Text("Oggi", style = MaterialTheme.typography.headlineMedium)
-        Box(
-            Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp).size(220.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator(
-                progress = { prog }, modifier = Modifier.fillMaxSize(), strokeWidth = 16.dp,
-                color = cs.primary, trackColor = cs.primaryContainer, strokeCap = StrokeCap.Round
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${litri(done)} L", style = MaterialTheme.typography.displaySmall)
-                Text("su ${litri(m.goalMl)} L", color = cs.onSurfaceVariant)
-                Text("Mancano ${(m.goalMl - done).coerceAtLeast(0)} ml", style = MaterialTheme.typography.bodySmall)
-            }
+    val todays = m.entries.filter { it.ts in s..currentTime }
+    val rawMl = todays.sumOf { it.ml }
+    val remaining = (m.goalMl - done).coerceAtLeast(0)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Idratazione", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(Date(currentTime)).replaceFirstChar { it.uppercase() },
+                color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(150, 250, 500).forEach { ml ->
-                val mod = Modifier.weight(1f).height(48.dp)
-                if (ml == 250) Button(onClick = { a.add(ml) }, modifier = mod) { Text("+$ml ml") }
-                else OutlinedButton(onClick = { a.add(ml) }, modifier = mod) { Text("+$ml ml") }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
-        ) {
-            var custom by remember { mutableStateOf("") }
-            OutlinedTextField(
-                value = custom, onValueChange = { custom = it.filter(Char::isDigit).take(4) },
-                label = { Text("Altro (ml)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f)
-            )
-            Button(
-                onClick = {
-                    val v = custom.toIntOrNull()
-                    if (v != null && v in 1..5000) { a.add(v); custom = "" }
-                },
-                modifier = Modifier.height(48.dp)
-            ) { Text("Aggiungi") }
-        }
-        m.favs.chunked(3).forEach { rowFavs ->
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowFavs.forEach { fv ->
-                    OutlinedButton(
-                        onClick = { a.add(fv.second, kind = fv.kind) }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) { Text(fv.first + " " + fv.second, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Obiettivo di oggi", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(if (remaining == 0) "Raggiunto" else "${done * 100 / m.goalMl}%", color = cs.primary, fontWeight = FontWeight.Bold)
                 }
-                repeat(3 - rowFavs.size) { Spacer(Modifier.weight(1f)) }
+                Box(Modifier.size(208.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxSize(),
+                        strokeWidth = 13.dp, color = cs.primary, trackColor = cs.primary.copy(alpha = 0.14f),
+                        strokeCap = StrokeCap.Round)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$done", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                        Text("ml equivalenti", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("di ${m.goalMl} ml", color = cs.onSurfaceVariant)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricTile("Mancano", "$remaining ml", Modifier.weight(1f))
+                    MetricTile("Liquidi bevuti", "$rawMl ml", Modifier.weight(1f))
+                }
+                Text(if (remaining == 0) "Hai raggiunto il tuo obiettivo. Nessun recupero necessario."
+                    else "Distribuisci le bevute durante la giornata.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+        }
+        Text("Aggiungi acqua", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(150, 250, 500).forEach { ml ->
+                Button(onClick = { a.add(ml) }, modifier = Modifier.weight(1f).height(60.dp),
+                    shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(4.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("+$ml", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("ml", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(16.dp)) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Altra quantità o bevanda")
+        }
+        if (m.favs.isNotEmpty()) {
+            Text("Preferiti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            m.favs.chunked(2).forEach { rowFavs ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowFavs.forEach { fv ->
+                        Surface(shape = RoundedCornerShape(16.dp), color = cs.surfaceContainer,
+                            modifier = Modifier.weight(1f).clickable { a.add(fv.second, kind = fv.kind) }) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(fv.first, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${fv.second} ml · ${DRINKS.getOrElse(fv.kind) { DRINKS[0] }.label}",
+                                    color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    if (rowFavs.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         }
         m.lastAdded?.let { last ->
@@ -303,23 +320,42 @@ fun Today(m: Model, a: MainActivity) {
             }
         }
         if (m.notify) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.primaryContainer, contentColor = cs.onPrimaryContainer),
-                modifier = Modifier.fillMaxWidth().padding(top = 20.dp)
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Prossimo promemoria", Modifier.weight(1f))
-                    Text(if (done >= m.goalMl) "Obiettivo raggiunto" else Reminder.nextTime(m), style = MaterialTheme.typography.titleMedium)
+            val paused = m.snoozeUntil > currentTime
+            Surface(shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Promemoria", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(when {
+                                remaining == 0 -> "Obiettivo raggiunto"
+                                paused -> "In pausa fino alle ${hm.format(Date(m.snoozeUntil))}"
+                                else -> "Prossimo previsto: ${Reminder.nextTime(m)}"
+                            }, color = cs.onSurfaceVariant)
+                        }
+                    }
+                    if (remaining > 0) {
+                        if (paused) TextButton(onClick = { Reminder.resume(a) }) { Text("Riprendi") }
+                        else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(15, 30, 60).forEach { minutes ->
+                                OutlinedButton(onClick = { Reminder.snooze(a, minutes) },
+                                    modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                    Text("Pausa ${minutes}m", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+        TodayWeek(m, currentTime)
         StreakCard(m)
         WeatherCard(m)
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Bevute di oggi", Modifier.weight(1f), color = cs.onSurfaceVariant)
+            Text("Bevute di oggi · ${todays.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             TextButton(onClick = { adding = true }) { Text("Altro orario") }
         }
-        m.entries.filter { it.ts >= s && it.ts <= currentTime }.sortedByDescending { it.ts }.forEach { e ->
+        if (todays.isEmpty()) Text("Nessuna bevuta registrata oggi.", color = cs.onSurfaceVariant)
+        todays.sortedByDescending { it.ts }.forEach { e ->
             Surface(
                 shape = RoundedCornerShape(12.dp), color = cs.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
@@ -328,10 +364,10 @@ fun Today(m: Model, a: MainActivity) {
                     Modifier.clickable { editing = e }.padding(start = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "${e.ml} ml" + (if (e.kind != 0) " · ${e.drink.label}" else ""),
-                        Modifier.weight(1f)
-                    )
+                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                        Text("${e.ml} ml", fontWeight = FontWeight.SemiBold)
+                        Text(e.drink.label, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
                     Text(hm.format(Date(e.ts)), color = cs.onSurfaceVariant)
                     IconButton(onClick = { a.remove(e) }) { Icon(Icons.Default.Delete, contentDescription = "Elimina") }
                 }
@@ -349,6 +385,46 @@ fun Today(m: Model, a: MainActivity) {
                 initial = null, dayStart = s, onDismiss = { adding = false },
                 onSave = { ml, ts, k -> a.add(ml, ts, k); adding = false }
             )
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(label: String, value: String, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = cs.primary.copy(alpha = 0.08f)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun TodayWeek(m: Model, now: Long) {
+    val cs = MaterialTheme.colorScheme
+    val days = (6 downTo 0).map { offset -> Calendar.getInstance().apply {
+        timeInMillis = now; add(Calendar.DAY_OF_YEAR, -offset)
+    }.timeInMillis }
+    val totals = m.entries.filter { it.ts <= now }.groupBy { startOfDay(it.ts) }.mapValues { it.value.sumOf { e -> e.eff } }
+    Surface(shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Ultimi 7 giorni", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                days.forEach { day ->
+                    val total = totals[startOfDay(day)] ?: 0
+                    val ratio = (total.toFloat() / m.goalAt(day).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.height(72.dp).fillMaxWidth(0.65f).clip(RoundedCornerShape(8.dp))
+                            .background(cs.primary.copy(alpha = 0.10f)), contentAlignment = Alignment.BottomCenter) {
+                            Box(Modifier.fillMaxWidth().fillMaxHeight(ratio).background(cs.primary.copy(alpha = if (day == days.last()) 1f else 0.65f)))
+                        }
+                        Text(SimpleDateFormat("EE", Locale.ITALY).format(Date(day)).take(2),
+                            style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    }
+                }
+            }
+            Text("Ogni barra mostra la percentuale dell'obiettivo del giorno.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -438,7 +514,8 @@ fun History(m: Model, a: MainActivity) {
     // Giorno toccato nel grafico (-1 = nessuno); si riazzera cambiando periodo
     var sel by rememberSaveable { mutableStateOf(-1) }
     Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState())) {
-        Text("Storico", style = MaterialTheme.typography.headlineMedium)
+        Text("Statistiche", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text("Le tue abitudini di idratazione", color = cs.onSurfaceVariant)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(7, 30).forEach { r ->
                 FilterChip(selected = range == r, onClick = { range = r; sel = -1 }, label = { Text("$r giorni") })
@@ -521,8 +598,32 @@ fun History(m: Model, a: MainActivity) {
                 )
             }
         }
-        Text("Media: ${litri(vals.sum() / nDays)} L al giorno", Modifier.padding(top = 24.dp))
-        Text("Obiettivo raggiunto: ${days.indices.count { vals[it] >= m.goalAt(days[it].time) }} giorni su $nDays")
+        val now = System.currentTimeMillis()
+        val periodEntries = m.entries.filter { it.ts in startOfDay(days.first().time)..now }
+        val goalDays = days.indices.count { vals[it] >= m.goalAt(days[it].time) }
+        Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile("Media al giorno", "${litri(vals.sum() / nDays)} L", Modifier.weight(1f))
+            MetricTile("Obiettivi", if (counted == 0) "—" else "$goalDays/$nDays", Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile("Liquidi totali", "${litri(periodEntries.sumOf { it.ml })} L", Modifier.weight(1f))
+            MetricTile("Registrazioni", "${periodEntries.size}", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(20.dp))
+        Sect("Bevande nel periodo") {
+            val totalRaw = periodEntries.sumOf { it.ml }
+            if (totalRaw == 0) Text("Nessuna bevanda registrata.", color = cs.onSurfaceVariant)
+            else periodEntries.groupBy { it.kind }.entries.sortedByDescending { item -> item.value.sumOf { it.ml } }.forEach { item ->
+                val volume = item.value.sumOf { it.ml }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(DRINKS.getOrElse(item.key) { DRINKS[0] }.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("$volume ml · ${volume * 100 / totalRaw}%")
+                }
+                LinearProgressIndicator(progress = { volume.toFloat() / totalRaw }, modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)))
+                Text("${item.value.sumOf { it.eff }} ml equivalenti", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text("Il volume bevuto e il contributo stimato all'idratazione sono mostrati separatamente.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
         BadgesSection(m)
     }
 }
@@ -586,6 +687,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
     val c = LocalContext.current
     val cs = MaterialTheme.colorScheme
     fun commit() { m.save(); Reminder.schedule(c) }
+    var section by rememberSaveable { mutableStateOf(0) }
     Column(
         Modifier.fillMaxSize().padding(horizontal = 20.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -594,26 +696,31 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             "Impostazioni", style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(top = 24.dp, start = 4.dp)
         )
-        Sect("Tema") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Profilo", "Promemoria", "Bevande", "Dati", "App").forEachIndexed { index, label ->
+                FilterChip(selected = section == index, onClick = { section = index }, label = { Text(label) })
+            }
+        }
+        if (section == 0) Sect("Tema") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Sistema", "Chiaro", "Scuro").forEachIndexed { i, t ->
                     FilterChip(selected = m.theme == i, onClick = { m.theme = i; m.save() }, label = { Text(t) })
                 }
             }
         }
-        Sect("Obiettivo") {
+        if (section == 0) Sect("Obiettivo") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${litri(m.goalMl)} L al giorno", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 OutlinedButton(onClick = editProfile) { Text("Modifica profilo") }
             }
         }
-        Sect("Obiettivo manuale") {
+        if (section == 0) Sect("Obiettivo manuale") {
             var manual by remember(m.goalMl) { mutableStateOf(m.goalMl.toString()) }
             OutlinedTextField(value = manual, onValueChange = { manual = it.filter(Char::isDigit).take(4) }, label = { Text("Obiettivo (ml)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
             Button(enabled = manual.toIntOrNull()?.let { it in 1000..6000 } == true, onClick = { m.goalMl = manual.toInt(); commit() }) { Text("Salva obiettivo") }
             Text("Stima orientativa, non una prescrizione medica.", color = cs.onSurfaceVariant)
         }
-        Sect("Promemoria") {
+        if (section == 1) Sect("Promemoria") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Notifiche", Modifier.weight(1f))
                 Switch(checked = m.notify, onCheckedChange = { m.notify = it; commit() })
@@ -641,10 +748,11 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                     { if (m.quietTo < 23) { m.quietTo++; commit() } }, enabled = m.notify)
             }
             if (m.notify) {
-                Text("Prossimo promemoria alle ${Reminder.nextTime(m)}", color = cs.onSurfaceVariant)
+                Text("Prossimo promemoria previsto: ${Reminder.nextTime(m)}", color = cs.onSurfaceVariant)
+                if (m.snoozeUntil > System.currentTimeMillis()) TextButton(onClick = { Reminder.resume(c) }) { Text("Termina pausa temporanea") }
             }
         }
-        Sect("Bevande preferite") {
+        if (section == 2) Sect("Bevande preferite") {
             if (m.favs.isEmpty()) {
                 Text("Nessuna. Aggiungila qui o chiedilo all'assistente, per esempio: la mia borraccia è da 750 ml.", color = cs.onSurfaceVariant)
             }
@@ -685,7 +793,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                 }) { Text("Aggiungi") }
             }
         }
-        Sect("Liquidi nella notifica") {
+        if (section == 2) Sect("Liquidi nella notifica") {
             Text("Compaiono col tasto Altro nella notifica (massimo 4). Le quantità sono sempre quelle della notifica.", color = cs.onSurfaceVariant)
             m.liquids.forEachIndexed { i, lq ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -704,7 +812,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                         singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DRINKS.forEachIndexed { i, d ->
                         if (i > 0) FilterChip(selected = lkind == i, onClick = { lkind = i }, label = { Text(d.label.substringBefore(" ")) })
                     }
@@ -720,7 +828,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                 }) { Text("Aggiungi") }
             }
         }
-        Sect("Report") {
+        if (section == 3) Sect("Report") {
             var preset by remember { mutableStateOf(1) }
             var custom by remember { mutableStateOf<Period?>(null) }
             var picker by remember { mutableStateOf(false) }
@@ -753,7 +861,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                 )
             }
         }
-        Sect("Assistente AI (Gemini)") {
+        if (section == 4) Sect("Assistente AI (Gemini)") {
             OutlinedTextField(
                 value = m.aiKey, onValueChange = { m.aiKey = it.trim(); m.save() },
                 label = { Text("Chiave API") }, singleLine = true,
@@ -766,18 +874,18 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             )
             Text("Incolla la chiave API di Google AI Studio. Se il modello non è più disponibile, cambia il nome qui.", color = cs.onSurfaceVariant)
         }
-        Sect("Meteo") {
+        if (section == 0) Sect("Meteo") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Consigli in base al meteo", Modifier.weight(1f))
                 Switch(checked = m.weatherOn, onCheckedChange = { m.weatherOn = it; m.save(); if (it) a.enableWeather() })
             }
             if (m.wxStatus.isNotEmpty()) Text(m.wxStatus, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Sect("Account Google") {
+        if (section == 3) Sect("Account Google") {
             if (m.syncStatus.isNotEmpty()) Text(m.syncStatus, color = cs.onSurfaceVariant)
             Button(onClick = { a.startSync() }) { Text(if (m.linked) "Sincronizza ora" else "Accedi e sincronizza") }
         }
-        Sect("App") {
+        if (section == 4) Sect("App") {
             val p = m.updProgress
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Versione ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
@@ -877,7 +985,7 @@ fun Assistant(m: Model, a: MainActivity) {
             }
             if (m.chat.isEmpty()) {
                 Text(
-                    if (m.aiKey.isBlank()) "Inserisci la chiave API in Impostazioni"
+                    if (m.aiKey.isBlank()) "Puoi registrare bevande con una frase anche offline. Per le funzioni avanzate aggiungi la chiave API in Opzioni > App."
                     else "Scrivi cosa hai bevuto, manda una foto o chiedi di cambiare qualcosa",
                     color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )

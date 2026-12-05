@@ -26,5 +26,11 @@ fun main() {
     verify("ora legale primavera", ReminderClock.atHour(ts(2026,3,28,21),8,1) == ts(2026,3,29,8))
     verify("ora solare autunno", ReminderClock.atHour(ts(2026,10,24,21),8,1) == ts(2026,10,25,8))
     verify("pausa sovrapposta all'inizio", ReminderClock.nextAllowedStart(ts(2026,12,5,22),8,22,true,7,10) == ts(2026,12,6,10))
+    val hour = 3600000L
+    verify("tempo attivo esclude pausa", ReminderClock.activeMillis(8*hour, 22*hour, true, 13*hour, 14*hour) == 13*hour)
+    verify("pausa parziale", ReminderClock.activeMillis(8*hour, 13*hour+30*60000L, true, 13*hour, 14*hour) == 5*hour)
+    verify("intervallo nella pausa", ReminderClock.activeMillis(13*hour, 14*hour, true, 13*hour, 14*hour) == 0L)
+    verify("pausa disattivata", ReminderClock.activeMillis(8*hour, 22*hour, false, 13*hour, 14*hour) == 14*hour)
+    verify("intervallo invertito", ReminderClock.activeMillis(22*hour, 8*hour, true, 13*hour, 14*hour) == 0L)
     println("$count checks passed")
 }

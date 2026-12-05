@@ -15,6 +15,13 @@ object ReminderClock {
         now >= atHour(now, start) && now < atHour(now, end) &&
             (!quiet || now < atHour(now, qFrom) || now >= atHour(now, qTo))
 
+    /** Time elapsed in the active window, excluding the quiet interval. */
+    fun activeMillis(from: Long, to: Long, quiet: Boolean, qFrom: Long, qTo: Long): Long {
+        val span = (to - from).coerceAtLeast(0L)
+        val excluded = if (quiet) (minOf(to, qTo) - maxOf(from, qFrom)).coerceAtLeast(0L) else 0L
+        return (span - excluded).coerceAtLeast(0L)
+    }
+
     fun nextAllowedStart(now: Long, start: Int, end: Int, quiet: Boolean, qFrom: Int, qTo: Int): Long {
         val hour = if (quiet && start in qFrom until qTo && qTo < end) qTo else start
         // If the entire reminder window is quiet, workers recheck without posting.

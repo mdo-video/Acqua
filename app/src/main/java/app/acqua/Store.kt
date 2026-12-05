@@ -168,6 +168,11 @@ class Model private constructor(c: Context) {
     var lastRemTs: Long
         get() = p.getLong("lrem", 0L)
         set(v) { p.edit().putLong("lrem", v).apply() }
+    var snoozeUntil by mutableStateOf(p.getLong("snooze_until", 0L))
+    fun setSnooze(until: Long) {
+        snoozeUntil = until
+        p.edit().putLong("snooze_until", until).apply()
+    }
     data class Proposal(val ml: Int, val kind: Int)
     var proposal by mutableStateOf<Proposal?>(null)
     var pendingActions by mutableStateOf<List<JSONObject>>(emptyList())

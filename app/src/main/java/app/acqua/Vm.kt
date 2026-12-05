@@ -61,6 +61,7 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
                 m.applyGoalHistory(r.goals)
                 m.linked = true
                 m.save()
+                Reminder.reschedule(getApplication<Application>())
                 m.syncStatus = "Sincronizzato"
                 syncing = false
                 if (again || changedDuringSync) {

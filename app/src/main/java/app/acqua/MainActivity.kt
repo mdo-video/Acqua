@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
 
     fun add(ml: Int, ts: Long = System.currentTimeMillis(), kind: Int = 0) {
         model.lastAdded = model.addEntry(ml, ts, kind)
+        Reminder.reschedule(this)
         if (model.linked) startSync(allowPrompt = false)
     }
 
@@ -129,6 +130,7 @@ class MainActivity : ComponentActivity() {
     fun edit(old: Entry, ml: Int, ts: Long, kind: Int) {
         if (model.lastAdded == old) model.lastAdded = null
         model.editEntry(old, ml, ts, kind)
+        Reminder.reschedule(this)
         if (model.linked) startSync(allowPrompt = false)
     }
 
@@ -140,6 +142,7 @@ class MainActivity : ComponentActivity() {
         m.lastAdded = null
         m.confirmClear = false
         m.save()
+        Reminder.reschedule(this)
         if (m.linked) startSync(allowPrompt = false)
     }
 
@@ -147,6 +150,7 @@ class MainActivity : ComponentActivity() {
         model.replaceEntries(model.entries - e, setOf(e.ts))
         if (model.lastAdded == e) model.lastAdded = null
         model.save()
+        Reminder.reschedule(this)
         if (model.linked) startSync(allowPrompt = false)
     }
 

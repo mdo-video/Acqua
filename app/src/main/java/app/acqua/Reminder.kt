@@ -52,6 +52,7 @@ object Reminder {
         val m = Model.get(c)
         val wm = WorkManager.getInstance(c)
         if (!m.notify || !m.profileDone) { wm.cancelUniqueWork("rem"); c.getSystemService(NotificationManager::class.java).cancel(1); return }
+        if (m.todayMl() >= m.goalMl || m.snoozeUntil > System.currentTimeMillis()) c.getSystemService(NotificationManager::class.java).cancel(1)
         wm.enqueueUniqueWork(
             "rem", if (fromWorker) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(nextDelay(m), TimeUnit.MILLISECONDS).build()
@@ -59,13 +60,28 @@ object Reminder {
     }
 
     // Quanto dovresti aver bevuto a quest'ora (compresa la quota di questo promemoria)
-    fun expected(m: Model): Int {
-        val n = Calendar.getInstance()
-        val h = n.get(Calendar.HOUR_OF_DAY) + n.get(Calendar.MINUTE) / 60.0
-        val step = m.everyMin / 60.0
-        val span = (m.endH - m.startH) + step
-        val f = ((h - m.startH + step) / span).coerceIn(0.0, 1.0)
-        return (m.goalMl * f).toInt()
+    fun expected(m: Model, now: Long = System.currentTimeMillis()): Int {
+        val start = ReminderClock.atHour(now, m.startH)
+        val end = ReminderClock.atHour(now, m.endH)
+        val qFrom = ReminderClock.atHour(now, m.quietFrom)
+        val qTo = ReminderClock.atHour(now, m.quietTo)
+        val span = ReminderClock.activeMillis(start, end, m.quietOn, qFrom, qTo)
+        if (span == 0L || now < start) return 0
+        val elapsed = ReminderClock.activeMillis(start, minOf(now, end), m.quietOn, qFrom, qTo)
+        val fraction = (elapsed.toDouble() / span).coerceIn(0.0, 1.0)
+        return (m.goalMl * fraction).toInt()
+    }
+
+    fun snooze(c: Context, minutes: Int) {
+        val m = Model.get(c)
+        m.setSnooze(System.currentTimeMillis() + minutes.coerceIn(15, 60) * MIN)
+        c.getSystemService(NotificationManager::class.java).cancel(1)
+        reschedule(c)
+    }
+
+    fun resume(c: Context) {
+        Model.get(c).setSnooze(0L)
+        reschedule(c)
     }
 
     // Prossimo promemoria = (ultima bevuta o ultimo promemoria) + pausa adattiva.
@@ -91,24 +107,27 @@ object Reminder {
             t = maxOf(startTs, now + MIN)
         } else {
             val from = maxOf(now, startTs)
-            var remain = (endTs - from).coerceAtLeast(0L)
-            if (m.quietOn) remain -= (minOf(endTs, qTo) - maxOf(from, qFrom)).coerceAtLeast(0L)
+            val remain = ReminderClock.activeMillis(from, endTs, m.quietOn, qFrom, qTo)
             val portion = m.goalMl * m.everyMin / ((m.endH - m.startH) * 60.0)
             val portions = (m.goalMl - done) / portion
             val gapMin = (remain / MIN.toDouble() / portions).coerceIn(30.0, m.everyMin * 1.5)
             t = maxOf(anchor + (gapMin * MIN).toLong(), now + MIN)
         }
-        if (t < startTs) t = startTs
+        t = maxOf(t, startTs, m.snoozeUntil)
         if (m.quietOn && t >= qFrom && t < qTo) t = qTo
         return if (t >= endTs) tomorrow else t
     }
 
     fun allowed(m: Model, now: Long = System.currentTimeMillis()): Boolean =
-        m.notify && m.profileDone && ReminderClock.allowed(now, m.startH, m.endH, m.quietOn, m.quietFrom, m.quietTo)
+        m.notify && m.profileDone && now >= m.snoozeUntil && ReminderClock.allowed(now, m.startH, m.endH, m.quietOn, m.quietFrom, m.quietTo)
 
     fun nextDelay(m: Model): Long = (nextTs(m) - System.currentTimeMillis()).coerceAtLeast(0L)
 
-    fun nextTime(m: Model): String = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(nextTs(m)))
+    fun nextTime(m: Model): String {
+        val next = nextTs(m)
+        val time = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(next))
+        return if (startOfDay(next) == startOfDay(System.currentTimeMillis())) time else "domani $time"
+    }
 
     private class Btn(val label: String, val ml: Int, val kind: Int, val mode: String?, val li: Int = -1)
 
@@ -164,6 +183,8 @@ object Reminder {
             c, 0, Intent(c, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val pause = PendingIntent.getBroadcast(c, 990, Intent(c, AddReceiver::class.java).putExtra("snooze", 30),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(c, "acqua")
             .setSmallIcon(R.drawable.ic_fg)
             .setContentTitle("È ora di bere")
@@ -173,6 +194,7 @@ object Reminder {
             .setCustomContentView(view())
             .setCustomBigContentView(view())
             .setOnlyAlertOnce(!alert)
+            .addAction(Notification.Action.Builder(null, "Pausa 30 min", pause).build())
             .setContentIntent(open).setAutoCancel(true).build()
         nm.notify(1, n)
     }
