@@ -261,8 +261,9 @@ class Model private constructor(c: Context) {
     // Unico punto in cui cambia l'elenco: aggiorna lo stato e scrive su Room solo le differenze
     @Synchronized fun replaceEntries(new: List<Entry>, tombstones: Set<Long> = deleted) {
         val allDeleted = deleted + tombstones
-        val validNew = new.filter { it.ts !in allDeleted }
+        val validNew = new.filter { it.ts !in allDeleted }.sortedBy { it.ts }
         val old = entries
+        if (allDeleted == deleted && old == validNew) return
         val oldSet = old.toHashSet()
         val newTs = validNew.map { it.ts }.toHashSet()
         db.runInTransaction {
@@ -271,10 +272,11 @@ class Model private constructor(c: Context) {
             val changed = validNew.filter { it !in oldSet }
             if (changed.isNotEmpty()) dao.insertAll(changed.map { EntryRow(it.ts, it.ml, it.kind) })
         }
-        deleted = allDeleted
-        entries = validNew.sortedBy { it.ts }
-        // Ogni cambio delle bevute sposta il prossimo promemoria
-        if (old != entries) Reminder.reschedule(ctx)
+        if (deleted != allDeleted) deleted = allDeleted
+        if (old != validNew) {
+            entries = validNew
+            Reminder.reschedule(ctx)
+        }
     }
 
     private fun loadLongSet(key: String): Set<Long> = try {
@@ -299,6 +301,8 @@ class Model private constructor(c: Context) {
     }
 
     fun applySyncConvs(remote: List<Conv>, del: Set<Long>) {
+        val oldDeleted = delConvs
+        val oldConvs = convs
         delConvs = delConvs + del
         val byId = HashMap<Long, Conv>()
         (remote + convs).forEach { c ->
@@ -307,8 +311,9 @@ class Model private constructor(c: Context) {
                 if (o == null || c.ts > o.ts) byId[c.id] = c
             }
         }
-        convs = byId.values.sortedByDescending { it.ts }.take(50)
-        saveConvs()
+        val merged = byId.values.sortedByDescending { it.ts }.take(50)
+        if (merged != oldConvs) convs = merged
+        if (merged != oldConvs || delConvs != oldDeleted) saveConvs()
     }
 
     fun addMsg(user: Boolean, t: String) {
@@ -424,8 +429,13 @@ class Model private constructor(c: Context) {
         fun get(c: Context): Model = inst ?: synchronized(this) { inst ?: Model(c).also { inst = it } }
     }
 
+    fun saveWeatherCache() {
+        p.edit().putLong("weather_day", weatherDay).putInt("weather_temp", tempMax ?: -999).apply()
+    }
+
     fun todayMl(): Int {
-        val s = startOfDay(System.currentTimeMillis())
-        return entries.filter { it.ts >= s && it.ts <= System.currentTimeMillis() }.sumOf { it.eff }
+        val now = System.currentTimeMillis()
+        val s = startOfDay(now)
+        return entries.asSequence().filter { it.ts in s..now }.sumOf { it.eff }
     }
 }

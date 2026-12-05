@@ -115,18 +115,20 @@ object Ai {
         c.requestMethod = "POST"
         c.connectTimeout = 10000
         c.readTimeout = 20000
+        try {
         c.setRequestProperty("Content-Type", "application/json")
         c.setRequestProperty("x-goog-api-key", key)
         if (revision != null) c.setRequestProperty("Api-Revision", revision)
         c.doOutput = true
         c.outputStream.use { it.write(body.toByteArray()) }
         val code = c.responseCode
-        val txt = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+        val txt = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         if (code >= 400) {
             val m = try { JSONObject(txt).getJSONObject("error").getString("message") } catch (e: Exception) { txt }
             throw ApiErr(code, "HTTP $code ${m.take(80)}")
         }
         return txt
+        } finally { c.disconnect() }
     }
 
     private fun parse(txt: String): JSONObject {

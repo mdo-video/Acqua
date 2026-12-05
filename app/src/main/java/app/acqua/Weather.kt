@@ -23,7 +23,9 @@ object Weather {
         val con = URL(u).openConnection() as HttpURLConnection
         con.connectTimeout = 10000
         con.readTimeout = 10000
-        val j = JSONObject(con.inputStream.bufferedReader().readText())
-        return j.getJSONObject("daily").getJSONArray("temperature_2m_max").getDouble(0).roundToInt()
+        return try {
+            val j = JSONObject(con.inputStream.bufferedReader().use { it.readText() })
+            j.getJSONObject("daily").getJSONArray("temperature_2m_max").getDouble(0).roundToInt()
+        } finally { con.disconnect() }
     }
 }

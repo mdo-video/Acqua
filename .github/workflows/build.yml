@@ -38,6 +38,28 @@ jobs:
         run: bash tests/run-logic-checks.sh
       - name: Build
         run: gradle assembleRelease -Pvc=${{ github.run_number }} -PghRepo=${{ github.repository }} --no-daemon
+      - name: Verify and measure release APK
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          python3 - "$APK" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import sys, os, zipfile
+          path=sys.argv[1]
+          size=os.path.getsize(path)
+          baseline=29999645
+          print("## APK size and composition")
+          print(f"Signed APK: **{size/1000000:.2f} MB** ({size:,} bytes)")
+          print(f"Compared with v1.0.30 (30.00 MB): {(size/baseline-1)*100:+.1f}%")
+          with zipfile.ZipFile(path) as z:
+              groups={}
+              for item in z.infolist():
+                  name=item.filename
+                  group = "DEX" if name.endswith(".dex") else "Native libraries" if name.startswith("lib/") else "Assets" if name.startswith("assets/") else "Resources" if name.startswith("res/") or name=="resources.arsc" else "Other"
+                  groups[group]=groups.get(group,0)+item.compress_size
+              for group, n in sorted(groups.items(),key=lambda x:-x[1]):
+                  print(f"- {group}: {n/1000000:.2f} MB")
+          PY
       - name: Release
         if: github.ref == 'refs/heads/main'
         env:

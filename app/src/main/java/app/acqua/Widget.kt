@@ -26,14 +26,13 @@ class AddReceiver : BroadcastReceiver() {
         val kind = i.getIntExtra("kind", 0)
         if (ml !in 1..5000 || kind !in DRINKS.indices) return
         Model.get(c).addEntry(ml, kind = kind)
-        Reminder.reschedule(c)
         c.getSystemService(NotificationManager::class.java).cancel(1)
     }
 }
 
 class WaterWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, mgr: AppWidgetManager, ids: IntArray) {
-        ids.forEach { mgr.updateAppWidget(it, views(c)) }
+        if (ids.isNotEmpty()) mgr.updateAppWidget(ids, views(c))
     }
 
     companion object {
@@ -70,7 +69,7 @@ class WaterWidget : AppWidgetProvider() {
             try {
                 val mgr = AppWidgetManager.getInstance(c)
                 val ids = mgr.getAppWidgetIds(ComponentName(c, WaterWidget::class.java))
-                ids.forEach { mgr.updateAppWidget(it, views(c)) }
+                if (ids.isNotEmpty()) mgr.updateAppWidget(ids, views(c))
             } catch (e: Exception) {
             }
         }

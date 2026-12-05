@@ -32,8 +32,12 @@ object Sync {
         var cs = local.convs
         var dc = local.delConvs
         var goals = local.goals
+        val own = ids.firstOrNull { it.second == ownName }
+        var ownContent: String? = null
         for ((id, _) in ids) {
-            val r = JSONObject(http("GET", "$B/drive/v3/files/$id?alt=media", token, null))
+            val raw = http("GET", "$B/drive/v3/files/$id?alt=media", token, null)
+            if (id == own?.first) ownContent = raw
+            val r = JSONObject(raw)
             e = e + entriesFromJson(r.getJSONArray("e"))
             d = d + longsFromJson(r.getJSONArray("d"))
             r.optJSONArray("c")?.let { cs = cs + convsFromJson(it) }
@@ -50,11 +54,10 @@ object Sync {
         }
         cs = byId.values.sortedByDescending { it.ts }.take(50)
         goals = goals.filter { it.second in 1000..6000 }.associate { it.first to it.second }.toList().sortedBy { it.first }
-        val content = JSONObject().put("e", entriesToJson(e)).put("d", JSONArray(d.toList()))
-            .put("c", convsToJson(cs)).put("dc", JSONArray(dc.toList())).put("gh", goalHistToJson(goals)).toString()
+        val content = JSONObject().put("e", entriesToJson(e)).put("d", JSONArray(d.sorted()))
+            .put("c", convsToJson(cs)).put("dc", JSONArray(dc.sorted())).put("gh", goalHistToJson(goals)).toString()
         // Each installation writes only its own snapshot. Never delete or overwrite another device’s file.
-        val own = ids.firstOrNull { it.second == ownName }
-        if (own == null) create(token, content, ownName) else {
+        if (own == null) create(token, content, ownName) else if (ownContent != content) {
             http("POST", "$B/upload/drive/v3/files/${own.first}?uploadType=media", token, content,
                 "application/json", mapOf("X-HTTP-Method-Override" to "PATCH"))
         }

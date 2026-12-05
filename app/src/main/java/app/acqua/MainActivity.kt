@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    delay(120_000L)
+                    delay(300_000L)
                     if (model.linked && !vm.syncing) startSync(allowPrompt = false)
                 }
             }
@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
         if (!vm.started) {
             vm.started = true
             vm.checkUpdate()
+            lifecycleScope.launch(Dispatchers.IO) { Update.cleanInstalledCache(applicationContext) }
         }
     }
 
@@ -108,21 +109,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private val locLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) vm.refreshWeather() else { model.weatherOn = false; model.save(); model.wxStatus = "Permesso posizione negato" }
+        if (ok) vm.refreshWeather(force = true) else { model.weatherOn = false; model.save(); model.wxStatus = "Permesso posizione negato" }
     }
 
     fun enableWeather() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.refreshWeather()
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.refreshWeather(force = true)
         else locLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
-    fun refreshWeather() = vm.refreshWeather()
+    fun refreshWeather() = vm.refreshWeather(force = true)
 
     fun checkUpdate() = vm.checkUpdate()
 
     fun add(ml: Int, ts: Long = System.currentTimeMillis(), kind: Int = 0) {
         model.lastAdded = model.addEntry(ml, ts, kind)
-        Reminder.reschedule(this)
         if (model.linked) startSync(allowPrompt = false)
     }
 
@@ -130,7 +130,6 @@ class MainActivity : ComponentActivity() {
     fun edit(old: Entry, ml: Int, ts: Long, kind: Int) {
         if (model.lastAdded == old) model.lastAdded = null
         model.editEntry(old, ml, ts, kind)
-        Reminder.reschedule(this)
         if (model.linked) startSync(allowPrompt = false)
     }
 
@@ -142,7 +141,6 @@ class MainActivity : ComponentActivity() {
         m.lastAdded = null
         m.confirmClear = false
         m.save()
-        Reminder.reschedule(this)
         if (m.linked) startSync(allowPrompt = false)
     }
 
@@ -150,7 +148,6 @@ class MainActivity : ComponentActivity() {
         model.replaceEntries(model.entries - e, setOf(e.ts))
         if (model.lastAdded == e) model.lastAdded = null
         model.save()
-        Reminder.reschedule(this)
         if (model.linked) startSync(allowPrompt = false)
     }
 

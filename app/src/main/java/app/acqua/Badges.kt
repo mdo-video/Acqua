@@ -92,8 +92,7 @@ fun StreakCard(m: Model) {
 
 @Composable
 fun WeatherCard(m: Model) {
-    val t = m.tempMax ?: return
-    if (!m.weatherOn) return
+    val t = DailyContext.temperature(m, System.currentTimeMillis()) ?: return
     val cs = MaterialTheme.colorScheme
     val msg = if (t >= 25) "Oggi massima ${t}°C: il caldo può aumentare le esigenze. Fai pause regolari, segui la sete e le indicazioni personali. Nessun aumento automatico dell’obiettivo."
     else "Oggi massima ${t}°C. Continua a bere regolarmente secondo le tue esigenze."

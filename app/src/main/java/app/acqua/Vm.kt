@@ -56,12 +56,15 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val r = withContext(Dispatchers.IO) { Sync.run(token, data, deviceId) }
                 val changedDuringSync = m.entries != data.entries || m.deleted != data.deleted || m.convs != data.convs || m.delConvs != data.delConvs || m.goalHistory() != data.goals
+                val oldEntries = m.entries
+                val oldDeleted = m.deleted
+                val oldGoals = m.goalHistory()
+                val wasLinked = m.linked
                 m.replaceEntries(mergeEntries(m.entries, r.entries), r.deleted)
                 m.applySyncConvs(r.convs, r.delConvs)
                 m.applyGoalHistory(r.goals)
                 m.linked = true
-                m.save()
-                Reminder.reschedule(getApplication<Application>())
+                if (!wasLinked || oldEntries != m.entries || oldDeleted != m.deleted || oldGoals != m.goalHistory()) m.save()
                 m.syncStatus = "Sincronizzato"
                 syncing = false
                 if (again || changedDuringSync) {
@@ -78,8 +81,18 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refreshWeather() {
+    private var weatherBusy = false
+    private var weatherAttemptAt = 0L
+    private var weatherSuccessAt = 0L
+    fun refreshWeather(force: Boolean = false) {
         val m = model
+        if (!m.weatherOn || weatherBusy) return
+        val clock = android.os.SystemClock.elapsedRealtime()
+        if (!force && ((weatherSuccessAt > 0 && clock - weatherSuccessAt < 30*60_000L &&
+                DailyContext.temperature(m, System.currentTimeMillis()) != null) ||
+            (weatherAttemptAt > 0 && clock - weatherAttemptAt < 2*60_000L))) return
+        weatherAttemptAt = clock
+        weatherBusy = true
         viewModelScope.launch {
             try {
                 val t = withContext(Dispatchers.IO) { Weather.tempMax(getApplication<Application>()) }
@@ -88,9 +101,10 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
                 if (t != null) {
                     m.tempMax = t
                     m.weatherDay = startOfDay(System.currentTimeMillis())
+                    weatherSuccessAt = android.os.SystemClock.elapsedRealtime()
                     m.wxStatus = ""
                 } else { m.tempMax = null; m.weatherDay = 0; m.wxStatus = "Posizione non disponibile: apri Maps un istante e riprova" }
-                m.save()
+                m.saveWeatherCache()
                 if (old != t && m.coachOn && m.heatExposureDay == startOfDay(System.currentTimeMillis())) Reminder.reschedule(getApplication<Application>())
             } catch (e: CancellationException) {
                 throw e
@@ -98,8 +112,8 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
                 m.tempMax = null
                 m.weatherDay = 0
                 m.wxStatus = "Meteo non disponibile"
-                m.save()
-            }
+                m.saveWeatherCache()
+            } finally { weatherBusy = false }
         }
     }
 

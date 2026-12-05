@@ -39,7 +39,9 @@ object Media {
         }
         if (deg == 0f) return bmp
         val mx = Matrix().apply { postRotate(deg) }
-        return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, mx, true)
+        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, mx, true)
+        if (rotated !== bmp) bmp.recycle()
+        return rotated
     }
 
     fun base64(b: Bitmap): String {
@@ -71,7 +73,8 @@ object Media {
             c.setRequestProperty("User-Agent", "Acqua/1.0 (Android)")
             c.connectTimeout = 8000
             c.readTimeout = 8000
-            val o = JSONObject(c.inputStream.bufferedReader().readText())
+            try {
+            val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             if (o.optInt("status") != 1) {
                 "Codice a barre $code letto, ma non è presente nel database Open Food Facts."
             } else {
@@ -80,6 +83,7 @@ object Media {
                     "\", marca \"" + pr.optString("brands") + "\", quantità \"" + pr.optString("quantity") +
                     "\", porzione \"" + pr.optString("serving_size") + "\"."
             }
+            } finally { c.disconnect() }
         } catch (e: Exception) {
             "Codice a barre $code letto, ma non sono riuscito a consultare il database."
         }

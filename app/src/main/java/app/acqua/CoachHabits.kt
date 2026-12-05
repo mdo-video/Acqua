@@ -8,10 +8,27 @@ object CoachHabits {
         val d = Calendar.getInstance().apply { timeInMillis = ts }.get(Calendar.DAY_OF_WEEK)
         return d == Calendar.SATURDAY || d == Calendar.SUNDAY
     }
-    fun pattern(m: Model, now: Long): Pattern {
+    private var cachedEntries: List<Entry>? = null
+    private var cachedMinute = Long.MIN_VALUE
+    private var cachedZone = ""
+    private var cachedPattern: Pattern? = null
+    @Synchronized fun pattern(m: Model, now: Long): Pattern {
+        val entries = m.entries
+        val minute = now / 60_000L
+        val zone = java.util.TimeZone.getDefault().id
+        if (cachedEntries === entries && cachedMinute == minute && cachedZone == zone)
+            cachedPattern?.let { return it }
+        val result = compute(entries, now)
+        cachedEntries = entries
+        cachedMinute = minute
+        cachedZone = zone
+        cachedPattern = result
+        return result
+    }
+    private fun compute(entries: List<Entry>, now: Long): Pattern {
         val end = startOfDay(now)
         val cutoff = Calendar.getInstance().apply { timeInMillis = end; add(Calendar.DAY_OF_YEAR, -28) }.timeInMillis
-        val grouped = m.entries.filter { it.ts in cutoff until end && it.kind != 4 }.groupBy { startOfDay(it.ts) }
+        val grouped = entries.filter { it.ts in cutoff until end && it.kind != 4 }.groupBy { startOfDay(it.ts) }
         val matching = grouped.filterKeys { weekend(it) == weekend(now) }
         val days = if (matching.size >= 3) matching else grouped
         val bands = IntArray(3)
@@ -35,11 +52,10 @@ object CoachHabits {
         }
         val sum = bands.sum().coerceAtLeast(1)
         val median = if (gaps.isEmpty()) 75 else gaps.sorted()[gaps.size / 2]
-        val today = m.entries.filter { it.ts in end..now }.sumOf { it.eff }
+        val today = entries.filter { it.ts in end..now }.sumOf { it.eff }
         return Pattern(days.size, bands[0]*100/sum, bands[1]*100/sum, bands[2]*100/sum, median, HabitForecast.portion(portions), HabitForecast.estimate(today, rest))
     }
-    fun localGap(m: Model, now: Long): Int {
-        val p = pattern(m, now)
+    fun localGap(m: Model, now: Long, p: Pattern = pattern(m, now)): Int {
         val base = m.everyMin.coerceIn(60, 180)
         if (p.days < 3) return base
         val learned = minOf(base, p.gap.coerceIn(60, 90))

@@ -102,7 +102,7 @@ object Reminder {
         val today = m.entries.filter { it.ts in day..now }
         val lastDrink = m.entries.filter { it.ts <= now }.maxOfOrNull { it.ts } ?: 0L
         val pattern = CoachHabits.pattern(m, now)
-        val local = CoachHabits.localGap(m, now)
+        val local = CoachHabits.localGap(m, now, pattern)
         val preferred = if (m.coachAiAuto && m.coachAiDay == day) {
             val morning = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY) < 12
             if (morning && pattern.days >= 3 && pattern.evening >= 40) minOf(m.coachAiGap, 75) else m.coachAiGap

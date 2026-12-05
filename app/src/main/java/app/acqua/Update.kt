@@ -14,7 +14,8 @@ object Update {
         c.setRequestProperty("Accept", "application/vnd.github+json")
         c.connectTimeout = 10000
         c.readTimeout = 15000
-        val j = JSONObject(c.inputStream.bufferedReader().readText())
+        val j = try { JSONObject(c.inputStream.bufferedReader().use { it.readText() }) }
+        finally { c.disconnect() }
         val n = j.getString("tag_name").substringAfterLast('.').toIntOrNull() ?: return null
         val a = j.getJSONArray("assets")
         for (i in 0 until a.length()) {
@@ -29,7 +30,8 @@ object Update {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 30000
-        val total = c.contentLength.toLong()
+        try {
+        val total = c.contentLengthLong
         var done = 0L
         var last = -1
         c.inputStream.use { i ->
@@ -48,6 +50,21 @@ object Update {
             }
         }
         return f
+        } catch (e: Exception) {
+            f.delete()
+            throw e
+        } finally { c.disconnect() }
+    }
+
+    @Suppress("DEPRECATION")
+    fun cleanInstalledCache(ctx: Context) {
+        val apk = File(ctx.cacheDir, "update.apk")
+        if (!apk.isFile) return
+        runCatching {
+            val archive = ctx.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+            if (archive != null && archive.packageName == ctx.packageName &&
+                archive.versionCode <= BuildConfig.VERSION_CODE) apk.delete()
+        }
     }
 
     fun install(ctx: Context, f: File) {
