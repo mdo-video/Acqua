@@ -60,7 +60,7 @@ object Reminder {
         val m = Model.get(c)
         val wm = WorkManager.getInstance(c)
         if (!m.notify || !m.profileDone) { wm.cancelUniqueWork("rem"); c.getSystemService(NotificationManager::class.java).cancel(1); return }
-        if (m.todayMl() >= m.goalMl || m.snoozeUntil > System.currentTimeMillis() || (m.coachOn && !fromWorker))
+        if (m.todayMl() >= m.goalMl || DailyContext.blockedUntil(m) > System.currentTimeMillis() || (m.coachOn && !fromWorker))
             c.getSystemService(NotificationManager::class.java).cancel(1)
         wm.enqueueUniqueWork(
             "rem", if (fromWorker) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
@@ -70,8 +70,9 @@ object Reminder {
 
     // Quanto dovresti aver bevuto a quest'ora (compresa la quota di questo promemoria)
     fun expected(m: Model, now: Long = System.currentTimeMillis()): Int {
-        val start = ReminderClock.atHour(now, m.startH)
-        val end = ReminderClock.atHour(now, m.endH)
+        val window = DailyContext.window(m, now)
+        val start = ReminderClock.atHour(now, window.start)
+        val end = ReminderClock.atHour(now, window.end)
         val qFrom = ReminderClock.atHour(now, m.quietFrom)
         val qTo = ReminderClock.atHour(now, m.quietTo)
         val span = ReminderClock.activeMillis(start, end, m.quietOn, qFrom, qTo)
@@ -82,15 +83,16 @@ object Reminder {
     }
 
     fun coachPlan(m: Model, now: Long = System.currentTimeMillis()): CoachRules.Plan {
-        val start = ReminderClock.atHour(now, m.startH)
-        val end = ReminderClock.atHour(now, m.endH)
+        val window = DailyContext.window(m, now)
+        val start = ReminderClock.atHour(now, window.start)
+        val end = ReminderClock.atHour(now, window.end)
         val qFrom = ReminderClock.atHour(now, m.quietFrom)
         val qTo = ReminderClock.atHour(now, m.quietTo)
         val today = m.entries.filter { it.ts in startOfDay(now)..now }
         val recent = m.entries.filter { it.ts in (now - 60 * MIN)..now }
         val age = recent.maxOfOrNull { it.ts }?.let { (now - it) / MIN } ?: Long.MAX_VALUE
         val remaining = ReminderClock.activeMillis(maxOf(now, start), end, m.quietOn, qFrom, qTo)
-        val active = now >= m.snoozeUntil && ReminderClock.allowed(now, m.startH, m.endH, m.quietOn, m.quietFrom, m.quietTo)
+        val active = now >= DailyContext.blockedUntil(m) && ReminderClock.allowed(now, window.start, window.end, m.quietOn, m.quietFrom, m.quietTo)
         return CoachRules.plan(m.coachOn, active, m.goalMl, today.sumOf { it.eff }, today.sumOf { it.ml },
             expected(m, now), (remaining / MIN).toInt(), recent.sumOf { it.ml }, age)
     }
@@ -105,10 +107,11 @@ object Reminder {
             val morning = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY) < 12
             if (morning && pattern.days >= 3 && pattern.evening >= 40) minOf(m.coachAiGap, 75) else m.coachAiGap
         } else local
+        val window = DailyContext.window(m, now)
         return CoachPlanner.build(m.coachOn && m.profileDone, m.goalMl, today.sumOf { it.eff }, today.sumOf { it.ml },
-            now, ReminderClock.atHour(now, m.startH), ReminderClock.atHour(now, m.endH),
+            now, ReminderClock.atHour(now, window.start), ReminderClock.atHour(now, window.end),
             m.quietOn, ReminderClock.atHour(now, m.quietFrom), ReminderClock.atHour(now, m.quietTo),
-            m.snoozeUntil, lastDrink, m.lastRemTs.coerceAtMost(now), preferred, pattern.portion)
+            DailyContext.blockedUntil(m), lastDrink, m.lastRemTs.coerceAtMost(now), DailyContext.gap(m, now, preferred), pattern.portion)
     }
 
     fun snooze(c: Context, minutes: Int) {
@@ -128,9 +131,12 @@ object Reminder {
     // se sei indietro si accorcia (minimo 30 min), se sei avanti si allunga (massimo 1,5 x "Ritmo").
     fun nextTs(m: Model, now: Long = System.currentTimeMillis()): Long {
         val day = startOfDay(now)
-        val startTs = ReminderClock.atHour(now, m.startH)
-        val endTs = ReminderClock.atHour(now, m.endH)
-        val tomorrow = ReminderClock.nextAllowedStart(now, m.startH, m.endH, m.quietOn, m.quietFrom, m.quietTo)
+        val window = DailyContext.window(m, now)
+        val nextDay = ReminderClock.atHour(now, 12, 1)
+        val nextWindow = DailyContext.window(m, nextDay)
+        val startTs = ReminderClock.atHour(now, window.start)
+        val endTs = ReminderClock.atHour(now, window.end)
+        val tomorrow = ReminderClock.nextAllowedStart(now, nextWindow.start, nextWindow.end, m.quietOn, m.quietFrom, m.quietTo)
         val qFrom = ReminderClock.atHour(now, m.quietFrom)
         val qTo = ReminderClock.atHour(now, m.quietTo)
 
@@ -152,20 +158,23 @@ object Reminder {
         } else {
             val from = maxOf(now, startTs)
             val remain = ReminderClock.activeMillis(from, endTs, m.quietOn, qFrom, qTo)
-            val portion = m.goalMl * m.everyMin / ((m.endH - m.startH) * 60.0)
+            val portion = m.goalMl * m.everyMin / ((window.end - window.start) * 60.0)
             val portions = (m.goalMl - done) / portion
             val minGap = if (m.coachOn) 60.0 else 30.0
             val gapMin = (remain / MIN.toDouble() / portions).coerceIn(minGap, maxOf(minGap, m.everyMin * 1.5))
             t = maxOf(anchor + (gapMin * MIN).toLong(), now + MIN)
         }
-        t = maxOf(t, startTs, m.snoozeUntil)
+        t = maxOf(t, startTs, DailyContext.blockedUntil(m))
         if (m.coachOn && anchor > 0L) t = maxOf(t, anchor + 60 * MIN)
         if (m.quietOn && t >= qFrom && t < qTo) t = qTo
         return if (t >= endTs) tomorrow else t
     }
 
-    fun allowed(m: Model, now: Long = System.currentTimeMillis()): Boolean =
-        m.notify && m.profileDone && now >= m.snoozeUntil && ReminderClock.allowed(now, m.startH, m.endH, m.quietOn, m.quietFrom, m.quietTo)
+    fun allowed(m: Model, now: Long = System.currentTimeMillis()): Boolean {
+        val w = DailyContext.window(m, now)
+        return m.notify && m.profileDone && now >= DailyContext.blockedUntil(m) &&
+            ReminderClock.allowed(now, w.start, w.end, m.quietOn, m.quietFrom, m.quietTo)
+    }
 
     fun nextDelay(m: Model): Long = (nextTs(m) - System.currentTimeMillis()).coerceAtLeast(0L)
 

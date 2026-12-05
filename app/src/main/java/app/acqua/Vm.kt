@@ -83,15 +83,22 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val t = withContext(Dispatchers.IO) { Weather.tempMax(getApplication<Application>()) }
+                if (!m.weatherOn) return@launch
+                val old = DailyContext.temperature(m, System.currentTimeMillis())
                 if (t != null) {
                     m.tempMax = t
+                    m.weatherDay = startOfDay(System.currentTimeMillis())
                     m.wxStatus = ""
-                } else { m.tempMax = null; m.wxStatus = "Posizione non disponibile: apri Maps un istante e riprova" }
+                } else { m.tempMax = null; m.weatherDay = 0; m.wxStatus = "Posizione non disponibile: apri Maps un istante e riprova" }
+                m.save()
+                if (old != t && m.coachOn && m.heatExposureDay == startOfDay(System.currentTimeMillis())) Reminder.reschedule(getApplication<Application>())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 m.tempMax = null
+                m.weatherDay = 0
                 m.wxStatus = "Meteo non disponibile"
+                m.save()
             }
         }
     }

@@ -293,6 +293,7 @@ fun Today(m: Model, a: MainActivity) {
             Spacer(Modifier.width(8.dp))
             Text("Altra quantità o bevanda")
         }
+        ContextCard(m, currentTime)
         HydrationCoachCard(m, currentTime)
         if (m.favs.isNotEmpty()) {
             Text("Preferiti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -705,10 +706,11 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             modifier = Modifier.padding(top = 24.dp, start = 4.dp)
         )
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Profilo", "Promemoria", "Bevande", "Dati", "App").forEachIndexed { index, label ->
+            listOf("Profilo", "Promemoria", "Bevande", "Dati", "App", "Giornata").forEachIndexed { index, label ->
                 FilterChip(selected = section == index, onClick = { section = index }, label = { Text(label) })
             }
         }
+        if (section == 5) ContextCard(m, System.currentTimeMillis(), compact = false)
         if (section == 0) Sect("Tema") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Sistema", "Chiaro", "Scuro").forEachIndexed { i, t ->
@@ -748,6 +750,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                 Text("Notifiche", Modifier.weight(1f))
                 Switch(checked = m.notify, onCheckedChange = { m.notify = it; commit() })
             }
+            Text("Orari standard. Per modalità lavoro e riposo usa Giornata.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Step("Dalle", "%02d:00".format(m.startH),
                 { if (m.startH > 5) { m.startH--; commit() } },
                 { if (m.startH < m.endH - 1) { m.startH++; commit() } }, enabled = m.notify)
