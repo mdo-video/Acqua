@@ -663,6 +663,7 @@ fun History(m: Model, a: MainActivity) {
             }
         }
         Text("Le bevande analcoliche sono conteggiate per volume; l’alcol resta nello storico. I dati storici sono ricalcolati con la nuova convenzione.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
+        SmartAnalytics(m, a, range)
         BadgesSection(m)
     }
 }
@@ -740,7 +741,10 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                 FilterChip(selected = section == index, onClick = { section = index }, label = { Text(label) })
             }
         }
-        if (section == 5) ContextCard(m, System.currentTimeMillis(), compact = false)
+        if (section == 5) {
+            ContextCard(m, System.currentTimeMillis(), compact = false)
+            HealthConnectCard()
+        }
         if (section == 0) Sect("Tema") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Sistema", "Chiaro", "Scuro").forEachIndexed { i, t ->

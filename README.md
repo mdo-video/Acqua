@@ -28,3 +28,7 @@ Modalità standard, lavoro, riposo e automatico feriale/festivo; finestre config
 
 ## Assistente – revisione UX
 Nuova schermata Compose con lista lazy, compositore multilinea, icone vettoriali, indicatore di elaborazione animato, conferme distinte e feedback specifico. Le vecchie frasi tecniche sono nascoste nella UI senza cancellare lo storico. Le domande dirette sul fabbisogno usano il riferimento generale EFSA offline; il target può essere cambiato solo su richiesta quantitativa esplicita e con conferma, non per suggerimento autonomo di Gemini. L'animazione indica l'attesa, non streaming della risposta. Nessuna nuova dipendenza.
+
+
+## Health Connect e statistiche
+Health Connect 1.1.0 stabile, compileSdk 36, AGP 8.10.1, Gradle 8.11.1, Kotlin 2.1.21 e Room 2.7.2. targetSdk e minSdk invariati. In Opzioni > Giornata lettura su richiesta dei soli passi aggregati, permesso READ_STEPS, informativa e gestione autorizzazioni. Nessun invio o persistenza dei passi, nessuna modifica automatica del target. Calendario mensile navigabile con modifica/aggiunta delle registrazioni, confronto di periodi completi uguali, copertura dati e distribuzione per fasce di tre ore. Riepilogo Gemini esplicito su statistiche aggregate, non Health Connect. Richiede verifica su dispositivo. Documentazione https://developer.android.com/health-and-fitness/health-connect/get-started.
