@@ -347,6 +347,7 @@ fun Today(m: Model, a: MainActivity) {
                 }
             }
         }
+        HydrationCoachCard(m, currentTime)
         TodayWeek(m, currentTime)
         StreakCard(m)
         WeatherCard(m)
@@ -719,6 +720,13 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             OutlinedTextField(value = manual, onValueChange = { manual = it.filter(Char::isDigit).take(4) }, label = { Text("Obiettivo (ml)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
             Button(enabled = manual.toIntOrNull()?.let { it in 1000..6000 } == true, onClick = { m.goalMl = manual.toInt(); commit() }) { Text("Salva obiettivo") }
             Text("Stima orientativa, non una prescrizione medica.", color = cs.onSurfaceVariant)
+        }
+        if (section == 1) Sect("Hydration Coach") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Suggerimenti adattivi", Modifier.weight(1f))
+                Switch(checked = m.coachOn, onCheckedChange = { m.coachOn = it; commit() })
+            }
+            Text("Per adulti sani, senza limiti di liquidi prescritti. Non forza il recupero e non modifica il tuo obiettivo. Puoi disattivarlo in ogni momento.", color = cs.onSurfaceVariant)
         }
         if (section == 1) Sect("Promemoria") {
             Row(verticalAlignment = Alignment.CenterVertically) {

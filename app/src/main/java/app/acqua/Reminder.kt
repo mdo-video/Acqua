@@ -27,7 +27,7 @@ class ReminderWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
         // Anche se salto la notifica (sei in anticipo) il conto riparte da adesso
         if (Reminder.allowed(m)) {
             m.lastRemTs = System.currentTimeMillis()
-            if (left > 0 && done < Reminder.expected(m)) {
+            if (left > 0 && done < Reminder.expected(m) && (!m.coachOn || Reminder.coachPlan(m).portionMl > 0)) {
                 Reminder.post(applicationContext, "water", 0, alert = true)
             }
         }
@@ -72,6 +72,20 @@ object Reminder {
         return (m.goalMl * fraction).toInt()
     }
 
+    fun coachPlan(m: Model, now: Long = System.currentTimeMillis()): CoachRules.Plan {
+        val start = ReminderClock.atHour(now, m.startH)
+        val end = ReminderClock.atHour(now, m.endH)
+        val qFrom = ReminderClock.atHour(now, m.quietFrom)
+        val qTo = ReminderClock.atHour(now, m.quietTo)
+        val today = m.entries.filter { it.ts in startOfDay(now)..now }
+        val recent = m.entries.filter { it.ts in (now - 60 * MIN)..now }
+        val age = recent.maxOfOrNull { it.ts }?.let { (now - it) / MIN } ?: Long.MAX_VALUE
+        val remaining = ReminderClock.activeMillis(maxOf(now, start), end, m.quietOn, qFrom, qTo)
+        val active = now >= m.snoozeUntil && ReminderClock.allowed(now, m.startH, m.endH, m.quietOn, m.quietFrom, m.quietTo)
+        return CoachRules.plan(m.coachOn, active, m.goalMl, today.sumOf { it.eff }, today.sumOf { it.ml },
+            expected(m, now), (remaining / MIN).toInt(), recent.sumOf { it.ml }, age)
+    }
+
     fun snooze(c: Context, minutes: Int) {
         val m = Model.get(c)
         m.setSnooze(System.currentTimeMillis() + minutes.coerceIn(15, 60) * MIN)
@@ -110,10 +124,12 @@ object Reminder {
             val remain = ReminderClock.activeMillis(from, endTs, m.quietOn, qFrom, qTo)
             val portion = m.goalMl * m.everyMin / ((m.endH - m.startH) * 60.0)
             val portions = (m.goalMl - done) / portion
-            val gapMin = (remain / MIN.toDouble() / portions).coerceIn(30.0, m.everyMin * 1.5)
+            val minGap = if (m.coachOn) 60.0 else 30.0
+            val gapMin = (remain / MIN.toDouble() / portions).coerceIn(minGap, maxOf(minGap, m.everyMin * 1.5))
             t = maxOf(anchor + (gapMin * MIN).toLong(), now + MIN)
         }
         t = maxOf(t, startTs, m.snoozeUntil)
+        if (m.coachOn && anchor > 0L) t = maxOf(t, anchor + 60 * MIN)
         if (m.quietOn && t >= qFrom && t < qTo) t = qTo
         return if (t >= endTs) tomorrow else t
     }
@@ -141,6 +157,7 @@ object Reminder {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("acqua", "Promemoria acqua", NotificationManager.IMPORTANCE_DEFAULT))
 
+        val coach = coachPlan(m)
         val liquid = m.liquids.getOrNull(li)
         val btns: List<Btn> = when (mode) {
             "liq" -> m.liquids.take(4).mapIndexed { j, lq -> Btn(lq.name.take(14), 0, lq.kind, "qty", j) } +
@@ -151,7 +168,7 @@ object Reminder {
         val msg = when (mode) {
             "liq" -> if (m.liquids.isEmpty()) "Nessun liquido: aggiungili nelle impostazioni" else "Che liquido hai bevuto?"
             "qty" -> "Quanti ml di ${liquid?.name ?: "liquido"}?"
-            else -> "Ti mancano ${litri(left)} L. Quanta acqua hai bevuto?"
+            else -> if (m.coachOn && coach.portionMl > 0) "Se ti va, ${coach.portionMl} ml con calma. Quanto hai bevuto?" else "Quanta acqua hai bevuto?"
         }
         val base = when (mode) { "liq" -> 1; "qty" -> 2 + li; else -> 0 }
         val ids = intArrayOf(R.id.n_b1, R.id.n_b2, R.id.n_b3, R.id.n_b4, R.id.n_b5)
@@ -187,9 +204,9 @@ object Reminder {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(c, "acqua")
             .setSmallIcon(R.drawable.ic_fg)
-            .setContentTitle("È ora di bere")
-            .setContentText("Ti mancano ${litri(left)} L per oggi")
-            .setSubText("Mancano ${litri(left)} L")
+            .setContentTitle("Una pausa per bere")
+            .setContentText(if (m.coachOn && coach.portionMl > 0) "Una piccola bevuta, se ne hai bisogno" else "Registra una bevuta quando vuoi")
+            .setSubText("Acqua")
             .setStyle(Notification.DecoratedCustomViewStyle())
             .setCustomContentView(view())
             .setCustomBigContentView(view())

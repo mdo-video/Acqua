@@ -32,5 +32,17 @@ fun main() {
     verify("intervallo nella pausa", ReminderClock.activeMillis(13*hour, 14*hour, true, 13*hour, 14*hour) == 0L)
     verify("pausa disattivata", ReminderClock.activeMillis(8*hour, 22*hour, false, 13*hour, 14*hour) == 14*hour)
     verify("intervallo invertito", ReminderClock.activeMillis(22*hour, 8*hour, true, 13*hour, 14*hour) == 0L)
+    fun coach(goal: Int = 2000, done: Int = 400, raw: Int = done, expected: Int = 1000,
+              minutes: Int = 360, recent: Int = 0, age: Long = 120, allowed: Boolean = true, enabled: Boolean = true) =
+        CoachRules.plan(enabled, allowed, goal, done, raw, expected, minutes, recent, age)
+    verify("coach gradual recovery", coach().state == CoachRules.State.BEHIND && coach().portionMl in 50..200)
+    verify("coach does not force late recovery", coach(minutes = 59).portionMl == 0)
+    verify("coach respects recent drinking", coach(recent = 300, age = 10).portionMl == 0)
+    verify("coach disabled", coach(enabled = false).portionMl == 0)
+    verify("coach outside hours", coach(allowed = false).portionMl == 0)
+    verify("coach high target", coach(goal = 4500).portionMl == 0)
+    verify("coach total volume guard", coach(raw = 2000).portionMl == 0)
+    verify("coach ahead", coach(done = 1200).portionMl == 0)
+    verify("coach small remaining amount", coach(done = 1970, expected = 2000).portionMl == 0)
     println("$count checks passed")
 }
