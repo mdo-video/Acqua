@@ -44,5 +44,24 @@ fun main() {
     verify("coach total volume guard", coach(raw = 2000).portionMl == 0)
     verify("coach ahead", coach(done = 1200).portionMl == 0)
     verify("coach small remaining amount", coach(done = 1970, expected = 2000).portionMl == 0)
+    fun schedule(now: Long = 15*hour, done: Int = 850, raw: Int = done, goal: Int = 2000,
+                 pause: Boolean = false, snooze: Long = 0L, last: Long = 0L, gap: Int = 75, enabled: Boolean = true) =
+        CoachPlanner.build(enabled, goal, done, raw, now, 8*hour, 22*hour, pause, 16*hour, 17*hour,
+            snooze, last, 0L, gap)
+    val plan = schedule()
+    verify("schedule has slots", plan.slots.isNotEmpty())
+    verify("schedule never above remaining", plan.slots.sumOf { it.ml } <= 1150)
+    verify("schedule cap and spacing", plan.slots.all { it.ml in 50..200 } && plan.slots.zipWithNext().all { (a,b) -> b.at-a.at >= hour })
+    verify("schedule recalculates after drinking", schedule(done = 1350, last = 15*hour).slots.sumOf { it.ml } < plan.slots.sumOf { it.ml })
+    verify("schedule protects recent drink", schedule(last = 15*hour).slots.all { it.at >= 16*hour })
+    verify("schedule protects quiet window", schedule(pause = true).slots.none { it.at in 16*hour until 17*hour })
+    verify("schedule protects snooze", schedule(snooze = 17*hour).slots.all { it.at >= 17*hour })
+    verify("schedule no late recovery", schedule(now = 21*hour+30*60_000L).slots.isEmpty())
+    verify("schedule high goal ignored", schedule(goal = 4500).slots.isEmpty())
+    verify("schedule raw volume limit", schedule(raw = 2000).slots.isEmpty())
+    verify("schedule disabled", schedule(enabled = false).slots.isEmpty())
+    verify("schedule missing volume explicit", plan.slots.sumOf { it.ml } + plan.unscheduledMl == 1150)
+    verify("schedule AI interval affects actual slots", schedule(gap = 60).slots != schedule(gap = 90).slots)
+    verify("schedule minimum gap even bad input", schedule(gap = 5).slots.zipWithNext().all { (a,b) -> b.at-a.at >= hour })
     println("$count checks passed")
 }

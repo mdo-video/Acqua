@@ -3,22 +3,31 @@ package app.acqua
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,7 +35,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object CoachTips {
     val tips = mapOf(
@@ -36,71 +47,165 @@ object CoachTips {
         "evening" to "Prova ad anticipare parte delle bevute nelle ore precedenti, anziché recuperare tutte insieme la sera.",
         "regular" to "Mantieni piccoli momenti regolari per bere, seguendo la sete e le tue esigenze."
     )
-    fun summary(m: Model, now: Long): String {
-        val cutoff = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -7) }.timeInMillis
-        val entries = m.entries.filter { it.ts in cutoff..now && it.kind != 4 }
-        if (entries.isEmpty()) return "Nessuna registrazione negli ultimi sette giorni."
-        val bands = IntArray(3)
-        entries.forEach {
-            val h = Calendar.getInstance().apply { timeInMillis = it.ts }.get(Calendar.HOUR_OF_DAY)
-            bands[if (h < 12) 0 else if (h < 18) 1 else 2] += it.ml
-        }
-        val sum = bands.sum().coerceAtLeast(1)
-        return "Distribuzione percentuale dei liquidi registrati negli ultimi sette giorni: mattina ${bands[0]*100/sum}, pomeriggio ${bands[1]*100/sum}, sera ${bands[2]*100/sum}. Stato ritmo oggi: ${Reminder.coachPlan(m, now).state.name}."
-    }
-    fun select(key: String, model: String, summary: String): String {
-        val system = "Seleziona un solo codice fra morning, meals, bottle, evening, regular. Non diagnosticare, non indicare quantità, non cambiare obiettivi. NHS consiglia di bere regolarmente durante il giorno; EFSA distingue acqua totale da acqua delle bevande. Usa soltanto i dati aggregati forniti. Rispondi con JSON {\"tip\":\"regular\"}."
-        val response = Ai.ask(key, system, listOf(true to summary), model = model)
-        return tips[response.optString("tip").lowercase()] ?: tips.getValue("regular")
-    }
 }
 
 @Composable
 fun HydrationCoachCard(m: Model, now: Long) {
     val cs = MaterialTheme.colorScheme
-    val plan = Reminder.coachPlan(m, now)
+    val c = LocalContext.current
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    var advice by remember { mutableStateOf("") }
+    val day = startOfDay(now)
+    val today = m.entries.filter { it.ts in day..now }
+    val raw = today.sumOf { it.ml }
+    val effective = today.sumOf { it.eff }
+    val planned = Reminder.coachSchedule(m, now)
+    val expected = Reminder.expected(m, now)
+    val first = planned.slots.firstOrNull()
+    val pattern = CoachHabits.pattern(m, now)
+    var expanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var research by remember { mutableStateOf<Ai.Research?>(null) }
+    var researchBusy by remember { mutableStateOf(false) }
+    var researchStatus by remember { mutableStateOf("") }
+    val useAi = m.coachOn && m.coachAiAuto && m.aiKey.isNotBlank()
+    // Only with explicit opt-in; one attempt per local day, no individual drink data.
+    LaunchedEffect(day, useAi, pattern.days) {
+        if (useAi && pattern.days >= 3 && m.coachAiAttemptDay != day && !busy) {
+            m.markCoachAiAttempt(day)
+            busy = true
+            val key = m.aiKey
+            val model = m.aiModel
+            try {
+                val result = withContext(Dispatchers.IO) { CoachHabits.select(key, model, pattern) }
+                if (m.coachOn && m.coachAiAuto && m.aiKey == key) {
+                    m.setCoachAi(day, result.gap, result.tip)
+                    Reminder.reschedule(c)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { status = "Gemini non disponibile: piano locale attivo." }
+            finally { busy = false }
+        }
+    }
     Surface(shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Hydration Coach", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(when (plan.state) {
-                CoachRules.State.DISABLED -> "Attiva il coach in Opzioni > Promemoria per suggerimenti orientativi."
-                CoachRules.State.OUTSIDE -> "Fuori dalla fascia attiva o in pausa: nessun recupero programmato."
-                CoachRules.State.COMPLETE -> "Hai raggiunto il limite del piano giornaliero. Non serve forzare altre bevute."
-                CoachRules.State.AHEAD -> "Sei avanti rispetto al ritmo previsto. Continua con calma."
-                CoachRules.State.RECENT -> "Hai registrato una bevuta di recente. Non serve recuperare adesso."
-                CoachRules.State.LIMITED -> "Non forzare l'obiettivo: resta poco tempo oppure il target non rientra nei limiti del coach."
-                CoachRules.State.STEADY -> "Ritmo regolare. Se ne senti il bisogno, puoi bere una piccola porzione da ${plan.portionMl} ml."
-                CoachRules.State.BEHIND -> "Sei indietro rispetto al tuo obiettivo, non necessariamente disidratato. Se ti va, inizia con ${plan.portionMl} ml e distribuisci il resto con calma."
-            })
-            Text("Per adulti sani: suggerimenti di benessere, non prescrizioni. Segui eventuali limiti di liquidi stabiliti dal medico; non recuperare a forza.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            if (m.coachOn) {
-                TextButton(enabled = !busy && m.aiKey.isNotBlank(), onClick = {
-                    val summary = CoachTips.summary(m, now)
-                    val key = m.aiKey
-                    val model = m.aiModel
-                    busy = true
-                    scope.launch {
-                        try {
-                            advice = withContext(Dispatchers.IO) { CoachTips.select(key, model, summary) }
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { advice = "AI non disponibile. " + CoachTips.tips.getValue("regular") }
-                        finally { busy = false }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Piano intelligente", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (!m.coachOn) {
+                Text("Adatta gli orari delle prossime bevute al tuo ritmo. Per adulti sani senza restrizioni di liquidi.", color = cs.onSurfaceVariant)
+                TextButton(onClick = { m.coachOn = true; m.save(); Reminder.reschedule(c) }) { Text("Attiva piano") }
+            } else {
+                val delta = effective - expected
+                Text(when {
+                    maxOf(raw, effective) >= m.goalMl -> "Limite del piano raggiunto"
+                    delta < -150 -> "Indietro rispetto al piano, non una diagnosi di disidratazione"
+                    delta > 100 -> "In anticipo sul ritmo previsto"
+                    else -> "In linea con il ritmo previsto"
+                }, color = cs.primary, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ritmo previsto", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("$expected ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                }) { Text(if (busy) "Analisi in corso…" else "Analizza le abitudini con Gemini") }
-                Text(if (m.aiKey.isBlank()) "Configura Gemini in Opzioni > App. Il coach locale funziona anche offline."
-                    else "Con il pulsante invii a Gemini solo la distribuzione percentuale per fascia oraria e lo stato del ritmo di oggi.",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                if (advice.isNotBlank()) Text(advice, color = cs.primary, fontWeight = FontWeight.Medium)
+                    Column(Modifier.weight(1f)) {
+                        Text("Registrati equivalenti", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("$effective ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (first != null) {
+                    Surface(color = cs.primaryContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Prossima opportunità", color = cs.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
+                                Text(if (first.at <= now + 60_000) "Adesso" else SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(first.at)),
+                                    color = cs.onPrimaryContainer, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            }
+                            Text("${first.ml} ml", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = cs.onPrimaryContainer)
+                        }
+                    }
+                    Text("Distribuzione di oggi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    val visible = if (expanded) planned.slots else planned.slots.take(4)
+                    visible.forEachIndexed { index, slot ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(slot.at)), Modifier.width(46.dp),
+                                color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                            Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(8.dp)).background(cs.primary.copy(alpha = 0.13f))) {
+                                Box(Modifier.fillMaxWidth(slot.ml / 200f).height(9.dp).background(cs.primary.copy(alpha = if (index == 0) 1f else 0.55f)))
+                            }
+                            Text("${slot.ml} ml", Modifier.width(58.dp), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (planned.slots.size > 4) TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "Mostra meno" else "Tutte le ${planned.slots.size} opportunità")
+                    }
+                    Text("Proiezione se segui il piano: ${effective + planned.slots.sumOf { it.ml }} ml equivalenti. Non è una previsione fisiologica.",
+                        color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("Nessuna altra bevuta programmata in questa fascia. Segui la sete e le eventuali indicazioni del medico.", color = cs.onSurfaceVariant)
+                }
+                if (planned.unscheduledMl > 0) Text("${planned.unscheduledMl} ml del target non programmati: non occorre recuperarli a forza.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                val aiActive = useAi && m.coachAiDay == day
+                Text(if (busy) "Gemini sta personalizzando il ritmo…" else if (aiActive) "Ritmo adattato da Gemini · ${planned.gapMinutes} min" else "Ritmo locale adattivo · ${planned.gapMinutes} min",
+                    color = cs.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                if (aiActive && m.coachAiTip.isNotBlank()) Text(m.coachAiTip, style = MaterialTheme.typography.bodyMedium)
+                if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                if (!m.coachAiAuto) Text("Attiva la personalizzazione AI in Opzioni > Promemoria per adattare automaticamente gli intervalli alle abitudini.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                else if (m.aiKey.isBlank()) Text("Configura la chiave Gemini in Opzioni > App.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                else if (pattern.days < 3) Text("Servono almeno 3 giorni con registrazioni per l'analisi AI.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Text("Ricalcolato dopo ogni bevuta. Gli orari sono opportunità, non obblighi. Nessun recupero forzato la sera.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 TextButton(onClick = { uri.openUri("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/") }) { Text("NHS") }
-                TextButton(onClick = { uri.openUri("https://doi.org/10.2903/j.efsa.2010.1459") }) { Text("EFSA") }
-                TextButton(onClick = { uri.openUri("https://www.bda.uk.com/resource/fluid-water-drinks.html") }) { Text("BDA") }
+                TextButton(onClick = { uri.openUri("https://www.efsa.europa.eu/en/safe2eat/your-nutrition-needs") }) { Text("EFSA") }
+                TextButton(enabled = !researchBusy && m.aiKey.isNotBlank(), onClick = {
+                    val key = m.aiKey
+                    val model = m.aiModel
+                    researchBusy = true
+                    researchStatus = ""
+                    scope.launch {
+                        try {
+                            research = withContext(Dispatchers.IO) { Ai.researchHydration(key, model) }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { research = null; researchStatus = "Ricerca online non disponibile. Consulta le fonti NHS ed EFSA qui sopra." }
+                        finally { researchBusy = false }
+                    }
+                }) { Text(if (researchBusy) "Ricerca…" else "Cerca fonti online") }
+            }
+            if (researchStatus.isNotBlank()) Text(researchStatus, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            research?.let { result ->
+                Text("Fonti trovate con Google Search", style = MaterialTheme.typography.titleSmall)
+                Text("Ricerca generale, senza dati personali. I risultati non modificano le quantità del piano.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                result.sources.forEach { source ->
+                    TextButton(onClick = { uri.openUri(source.url) }) { Text(source.title) }
+                }
+                if (result.suggestions.isNotBlank()) SearchSuggestions(result.suggestions)
             }
         }
     }
+}
+
+@Composable
+private fun SearchSuggestions(html: String) {
+    val uri = LocalUriHandler.current
+    androidx.compose.ui.viewinterop.AndroidView(
+        modifier = Modifier.fillMaxWidth().height(100.dp),
+        factory = { context ->
+            android.webkit.WebView(context).apply {
+                settings.javaScriptEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.blockNetworkLoads = true
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                        val target = request?.url
+                        if (target?.scheme == "https" && target.host in listOf("www.google.com", "google.com", "www.google.it")) {
+                            runCatching { uri.openUri(target.toString()) }
+                        }
+                        return true
+                    }
+                }
+            }
+        },
+        update = { it.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null) }
+    )
 }

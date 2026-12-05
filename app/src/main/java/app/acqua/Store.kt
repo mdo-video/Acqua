@@ -169,6 +169,26 @@ class Model private constructor(c: Context) {
         get() = p.getLong("lrem", 0L)
         set(v) { p.edit().putLong("lrem", v).apply() }
     var coachOn by mutableStateOf(p.getBoolean("coach_on", false))
+    var coachAiAuto by mutableStateOf(p.getBoolean("coach_ai_auto", false))
+    var coachAiGap by mutableStateOf(p.getInt("coach_ai_gap", 75).coerceIn(60, 90))
+        private set
+    var coachAiDay by mutableStateOf(p.getLong("coach_ai_day", 0L))
+        private set
+    var coachAiAttemptDay by mutableStateOf(p.getLong("coach_ai_attempt_day", 0L))
+        private set
+    var coachAiTip by mutableStateOf(p.getString("coach_ai_tip", "") ?: "")
+        private set
+    fun markCoachAiAttempt(day: Long) {
+        coachAiAttemptDay = day
+        p.edit().putLong("coach_ai_attempt_day", day).apply()
+    }
+    fun setCoachAi(day: Long, gap: Int, tip: String) {
+        coachAiGap = gap.coerceIn(60, 90)
+        coachAiDay = day
+        coachAiTip = tip.take(400)
+        p.edit().putInt("coach_ai_gap", coachAiGap).putLong("coach_ai_day", day)
+            .putString("coach_ai_tip", coachAiTip).apply()
+    }
     var snoozeUntil by mutableStateOf(p.getLong("snooze_until", 0L))
     fun setSnooze(until: Long) {
         snoozeUntil = until
@@ -365,7 +385,7 @@ class Model private constructor(c: Context) {
         }
         p.edit().putInt("theme", theme).putInt("weight", weight).putInt("activity", activity)
             .putInt("goal", goalMl).putBoolean("done", profileDone).putInt("sh", startH).putInt("eh", endH)
-            .putInt("evm", everyMin).putBoolean("nt", notify).putBoolean("linked", linked).putBoolean("coach_on", coachOn)
+            .putInt("evm", everyMin).putBoolean("nt", notify).putBoolean("linked", linked).putBoolean("coach_on", coachOn).putBoolean("coach_ai_auto", coachAiAuto)
             .putString("deleted", JSONArray(deleted.toList()).toString())
             .putBoolean("qon", quietOn).putInt("qf", quietFrom).putInt("qt", quietTo)
             .putString("favs", favsToJson(favs).toString())

@@ -63,17 +63,61 @@ object Ai {
         )
     }
 
+    data class ResearchSource(val title: String, val url: String)
+    data class Research(val sources: List<ResearchSource>, val suggestions: String)
+    /** Separate generic search: no personal data or model-generated quantities enter the coach. */
+    fun researchHydration(key: String, model: String): Research {
+        val body = JSONObject().put("model", model.trim().ifBlank { "gemini-flash-latest" })
+            .put("input", "Cerca con Google Search linee guida istituzionali sulla distribuzione regolare dei liquidi nella giornata per adulti sani. Usa solo NHS, EFSA, OMS/WHO, Ministero della Salute o ISS. Fornisci riferimenti web con citazioni, senza prescrizioni o dosaggi individuali.")
+            .put("tools", JSONArray().put(JSONObject().put("type", "google_search")))
+            .put("store", false)
+        val response = JSONObject(call("https://generativelanguage.googleapis.com/v1beta/interactions", key, body.toString(), revision = "2026-05-20"))
+        val steps = response.optJSONArray("steps") ?: throw IllegalStateException("Nessuna ricerca verificabile")
+        val sources = mutableListOf<ResearchSource>()
+        var searched = false
+        var suggestions = ""
+        val domains = listOf("nhs.uk", "efsa.europa.eu", "who.int", "salute.gov.it", "iss.it")
+        for (i in 0 until steps.length()) {
+            val step = steps.optJSONObject(i) ?: continue
+            if (step.optString("type") == "google_search_call") searched = true
+            if (step.optString("type") == "google_search_result") {
+                val results = step.optJSONArray("result") ?: JSONArray()
+                for (j in 0 until results.length()) {
+                    val html = results.optJSONObject(j)?.optString("search_suggestions").orEmpty()
+                    if (html.isNotBlank()) suggestions += html
+                }
+            }
+            if (step.optString("type") != "model_output") continue
+            val content = step.optJSONArray("content") ?: continue
+            for (j in 0 until content.length()) {
+                val annotations = content.optJSONObject(j)?.optJSONArray("annotations") ?: continue
+                for (k in 0 until annotations.length()) {
+                    val a = annotations.optJSONObject(k) ?: continue
+                    if (a.optString("type") != "url_citation") continue
+                    val url = a.optString("url")
+                    val parsed = runCatching { java.net.URI(url) }.getOrNull() ?: continue
+                    val host = parsed.host?.lowercase() ?: continue
+                    if (parsed.scheme != "https" || domains.none { host == it || host.endsWith(".$it") }) continue
+                    sources.add(ResearchSource(a.optString("title").ifBlank { host }.take(100), url))
+                }
+            }
+        }
+        require(searched && sources.isNotEmpty()) { "Nessuna fonte istituzionale verificabile" }
+        return Research(sources.distinctBy { it.url }.take(6), suggestions.take(80_000))
+    }
+
     private const val CODE_BAD_RESPONSE = -1
 
     class ApiErr(val code: Int, msg: String) : Exception(msg)
 
-    private fun call(url: String, key: String, body: String): String {
+    private fun call(url: String, key: String, body: String, revision: String? = null): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = "POST"
         c.connectTimeout = 10000
         c.readTimeout = 20000
         c.setRequestProperty("Content-Type", "application/json")
         c.setRequestProperty("x-goog-api-key", key)
+        if (revision != null) c.setRequestProperty("Api-Revision", revision)
         c.doOutput = true
         c.outputStream.use { it.write(body.toByteArray()) }
         val code = c.responseCode

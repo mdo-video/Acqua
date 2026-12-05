@@ -286,6 +286,7 @@ fun Today(m: Model, a: MainActivity) {
             Spacer(Modifier.width(8.dp))
             Text("Altra quantità o bevanda")
         }
+        HydrationCoachCard(m, currentTime)
         if (m.favs.isNotEmpty()) {
             Text("Preferiti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             m.favs.chunked(2).forEach { rowFavs ->
@@ -347,7 +348,6 @@ fun Today(m: Model, a: MainActivity) {
                 }
             }
         }
-        HydrationCoachCard(m, currentTime)
         TodayWeek(m, currentTime)
         StreakCard(m)
         WeatherCard(m)
@@ -727,6 +727,11 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                 Switch(checked = m.coachOn, onCheckedChange = { m.coachOn = it; commit() })
             }
             Text("Per adulti sani, senza limiti di liquidi prescritti. Non forza il recupero e non modifica il tuo obiettivo. Puoi disattivarlo in ogni momento.", color = cs.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Personalizzazione AI automatica", Modifier.weight(1f))
+                Switch(checked = m.coachAiAuto, enabled = m.coachOn, onCheckedChange = { m.coachAiAuto = it; commit() })
+            }
+            Text("Con il tuo consenso, Gemini riceve al massimo una volta al giorno percentuali aggregate per fascia oraria, numero di giorni registrati e ritmo abituale. Non riceve nomi, singole bevute o posizione. Può consumare quota API.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         if (section == 1) Sect("Promemoria") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -739,7 +744,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             Step("Alle", "%02d:00".format(m.endH),
                 { if (m.endH > m.startH + 1) { m.endH--; commit() } },
                 { if (m.endH < 23) { m.endH++; commit() } }, enabled = m.notify)
-            Step("Ritmo indicativo", fmtMin(m.everyMin),
+            Step(if (m.coachOn) "Ritmo di base (coach adattivo)" else "Ritmo indicativo", fmtMin(m.everyMin),
                 { if (m.everyMin > 30) { m.everyMin -= 30; commit() } },
                 { if (m.everyMin < 360) { m.everyMin += 30; commit() } }, enabled = m.notify)
             Row(verticalAlignment = Alignment.CenterVertically) {
