@@ -1,0 +1,395 @@
+package app.acqua
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.room.Room
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+
+// Quanto una bevanda conta per l'obiettivo rispetto all'acqua (valori indicativi)
+data class Drink(val key: String, val label: String, val coef: Double)
+
+val DRINKS = listOf(
+    Drink("acqua", "Acqua", 1.0),
+    Drink("te", "Tè o tisana", 0.9),
+    Drink("caffe", "Caffè", 0.8),
+    Drink("succo", "Succo", 0.7),
+    Drink("alcol", "Alcol", 0.0)
+)
+
+fun drinkIndex(key: String?): Int =
+    DRINKS.indexOfFirst { it.key.equals(key?.trim(), true) }.let { if (it < 0) 0 else it }
+
+data class Entry(val ts: Long, val ml: Int, val kind: Int = 0) {
+    val drink: Drink get() = DRINKS.getOrElse(kind) { DRINKS[0] }
+
+    // ml che contano davvero per l'obiettivo
+    val eff: Int get() = Math.round(ml * drink.coef).toInt()
+}
+
+fun startOfDay(ts: Long): Long = Calendar.getInstance().apply {
+    timeInMillis = ts
+    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+fun calcGoal(kg: Int, act: Int): Int = ((kg * 30 + listOf(0, 300, 600)[act.coerceIn(0, 2)]) / 100 * 100).coerceIn(1500, 4500)
+
+fun entriesToJson(l: List<Entry>): JSONArray {
+    val a = JSONArray()
+    l.forEach {
+        val o = JSONObject().put("t", it.ts).put("m", it.ml)
+        if (it.kind != 0) o.put("k", it.kind)
+        a.put(o)
+    }
+    return a
+}
+
+fun entriesFromJson(a: JSONArray): List<Entry> =
+    (0 until a.length()).map { val o = a.getJSONObject(it); Entry(o.getLong("t"), o.getInt("m"), o.optInt("k", 0)) }
+
+fun longsFromJson(a: JSONArray): Set<Long> = (0 until a.length()).map { a.getLong(it) }.toSet()
+
+fun mergeEntries(a: List<Entry>, b: List<Entry>): List<Entry> = (a + b).distinctBy { it.ts }.sortedBy { it.ts }
+
+data class Conv(val id: Long, val title: String, val ts: Long, val msgs: List<Pair<Boolean, String>>)
+
+fun convsToJson(l: List<Conv>): JSONArray {
+    val a = JSONArray()
+    l.forEach { c ->
+        val ms = JSONArray()
+        c.msgs.forEach { (u, t) -> ms.put(JSONArray().put(if (u) 1 else 0).put(t)) }
+        a.put(JSONObject().put("id", c.id).put("t", c.title).put("ts", c.ts).put("m", ms))
+    }
+    return a
+}
+
+fun convsFromJson(a: JSONArray): List<Conv> = (0 until a.length()).map { i ->
+    val o = a.getJSONObject(i)
+    val ms = o.getJSONArray("m")
+    Conv(
+        o.getLong("id"), o.getString("t"), o.getLong("ts"),
+        (0 until ms.length()).map { j ->
+            val x = ms.getJSONArray(j)
+            (x.getInt(0) == 1) to x.getString(1)
+        }
+    )
+}
+
+data class Favorite(val first: String, val second: Int, val kind: Int = 0)
+
+fun favsToJson(l: List<Favorite>): JSONArray {
+    val a = JSONArray()
+    l.forEach { a.put(JSONArray().put(it.first).put(it.second).put(it.kind)) }
+    return a
+}
+
+fun favsFromJson(a: JSONArray): List<Favorite> = (0 until a.length()).map { i ->
+    val x = a.getJSONArray(i)
+    Favorite(x.getString(0), x.getInt(1), x.optInt(2, 0).coerceIn(DRINKS.indices))
+}
+
+// Liquidi proposti nella notifica col tasto "Altro": nome, ml e tipo di bevanda (indice in DRINKS)
+data class Liquid(val name: String, val ml: Int, val kind: Int)
+
+fun liquidsToJson(l: List<Liquid>): JSONArray {
+    val a = JSONArray()
+    l.forEach { a.put(JSONArray().put(it.name).put(it.ml).put(it.kind)) }
+    return a
+}
+
+fun liquidsFromJson(a: JSONArray): List<Liquid> = (0 until a.length()).map { i ->
+    val x = a.getJSONArray(i)
+    Liquid(x.getString(0), x.getInt(1), x.getInt(2))
+}
+
+fun goalHistToJson(l: List<Pair<Long, Int>>): JSONArray {
+    val a = JSONArray()
+    l.forEach { (t, g) -> a.put(JSONArray().put(t).put(g)) }
+    return a
+}
+
+fun goalHistFromJson(a: JSONArray): List<Pair<Long, Int>> = (0 until a.length()).map { i ->
+    val x = a.getJSONArray(i)
+    x.getLong(0) to x.getInt(1)
+}.sortedBy { it.first }
+
+fun fmtMin(min: Int): String = when {
+    min < 60 -> "$min min"
+    min % 60 == 0 -> "${min / 60} h"
+    else -> "${min / 60} h ${min % 60}"
+}
+
+class Model private constructor(c: Context) {
+    private val ctx = c.applicationContext
+    val syncDeviceId: String by lazy {
+        val f = java.io.File(ctx.noBackupFilesDir, "sync-device-id")
+        if (f.exists()) f.readText().trim() else java.util.UUID.randomUUID().toString().also { f.writeText(it) }
+    }
+    private val p = ctx.getSharedPreferences("acqua", Context.MODE_PRIVATE)
+    // La chiave API sta in un file a parte, escluso dai backup (vedi backup_rules.xml)
+    private val ps = ctx.getSharedPreferences("acqua_key", Context.MODE_PRIVATE)
+    // Le bevute stanno in un database Room; qui sopra restano solo le impostazioni
+    private val db = Room.databaseBuilder(ctx, AcquaDb::class.java, "acqua.db")
+        .addMigrations(AcquaDb.MIGRATION_1_2).allowMainThreadQueries().build()
+    private val dao = db.entries()
+    private var goalHist: List<Pair<Long, Int>> = try {
+        goalHistFromJson(JSONArray(p.getString("gh", "[]")))
+    } catch (e: Exception) {
+        emptyList()
+    }
+    private var lastGoal = p.getInt("goal", 2000)
+    var confirmClear by mutableStateOf(false)
+    var theme by mutableStateOf(p.getInt("theme", 0))
+    var weight by mutableStateOf(p.getInt("weight", 70))
+    var activity by mutableStateOf(p.getInt("activity", 1).coerceIn(0, 2))
+    var goalMl by mutableStateOf(p.getInt("goal", 2000).coerceIn(1000, 6000))
+    var profileDone by mutableStateOf(p.getBoolean("done", false))
+    var startH by mutableStateOf(p.getInt("sh", 8).coerceIn(5, 22))
+    var endH by mutableStateOf(p.getInt("eh", 22).coerceIn(startH + 1, 23))
+    var everyMin by mutableStateOf(p.getInt("evm", p.getInt("ev", 2) * 60).coerceIn(30, 360))
+    var quietOn by mutableStateOf(p.getBoolean("qon", false))
+    var quietFrom by mutableStateOf(p.getInt("qf", 13).coerceIn(5, 22))
+    var quietTo by mutableStateOf(p.getInt("qt", 14).coerceIn(quietFrom + 1, 23))
+    var favs by mutableStateOf(loadFavs())
+    // Di default un tè in bottiglia; se l'elenco è stato salvato (anche vuoto) vale quello
+    var liquids by mutableStateOf(
+        try {
+            p.getString("liq", null)?.let { liquidsFromJson(JSONArray(it)) } ?: listOf(Liquid("Tè in bottiglia", 500, 1))
+        } catch (e: Exception) {
+            listOf(Liquid("Tè in bottiglia", 500, 1))
+        }
+    )
+    // Quando è partito l'ultimo promemoria: serve a calcolare il prossimo
+    var lastRemTs: Long
+        get() = p.getLong("lrem", 0L)
+        set(v) { p.edit().putLong("lrem", v).apply() }
+    data class Proposal(val ml: Int, val kind: Int)
+    var proposal by mutableStateOf<Proposal?>(null)
+    var pendingActions by mutableStateOf<List<JSONObject>>(emptyList())
+    var delConvs by mutableStateOf(loadLongSet("dconvs"))
+    var notify by mutableStateOf(p.getBoolean("nt", true))
+    var weatherOn by mutableStateOf(p.getBoolean("wx", false))
+    var tempMax by mutableStateOf<Int?>(null)
+    var wxStatus by mutableStateOf("")
+    var linked by mutableStateOf(p.getBoolean("linked", false))
+    var deleted by mutableStateOf(loadDeleted())
+        private set
+    var entries by mutableStateOf(loadEntries())
+        private set
+    var syncStatus by mutableStateOf("")
+    var updStatus by mutableStateOf("")
+    var updateUrl by mutableStateOf<String?>(null)
+    // null = nessun download; -1 = in preparazione; 0..100 = percentuale scaricata
+    var updProgress by mutableStateOf<Int?>(null)
+    var aiKey by mutableStateOf(ps.getString("ai", null) ?: p.getString("ai", "") ?: "")
+    var aiModel by mutableStateOf((p.getString("aimodel", "gemini-flash-latest") ?: "gemini-flash-latest").let { if (it == "gemini-3.8-flash") "gemini-flash-latest" else it })
+    var lastAdded by mutableStateOf<Entry?>(null)
+    var aiBusy by mutableStateOf(false)
+    var reportStatus by mutableStateOf("")
+    var pendingPhoto by mutableStateOf<Bitmap?>(null)
+    val chat = mutableStateListOf<Pair<Boolean, String>>()
+    var convs by mutableStateOf(loadConvs())
+    var curId by mutableStateOf(p.getLong("cur", 0L))
+
+    init {
+        convs.firstOrNull { it.id == curId }?.let { chat.addAll(it.msgs) }
+    }
+
+    private fun loadEntries(): List<Entry> {
+        // Migrazione dalla vecchia versione: le bevute erano un JSON nelle preferenze
+        val legacy = p.getString("entries", null)
+        if (legacy != null) {
+            try {
+                dao.insertAll(entriesFromJson(JSONArray(legacy)).filter { it.ts !in deleted && it.ml in 1..5000 && it.kind in DRINKS.indices }.map { EntryRow(it.ts, it.ml, it.kind) })
+                p.edit().remove("entries").apply()
+            } catch (e: Exception) {
+                // in caso di JSON rovinato si riprova al prossimo avvio
+            }
+        }
+        return dao.all().filter { it.ts !in deleted }.map { Entry(it.ts, it.ml, it.kind) }
+    }
+
+    private fun loadDeleted(): Set<Long> {
+        val all = dao.deleted().toSet() + loadLongSet("deleted")
+        db.runInTransaction {
+            all.chunked(500).forEach { batch ->
+                dao.markDeleted(batch.map { DeletedEntryRow(it) })
+                dao.deleteAll(batch)
+            }
+        }
+        return all
+    }
+
+    // Unico punto in cui cambia l'elenco: aggiorna lo stato e scrive su Room solo le differenze
+    @Synchronized fun replaceEntries(new: List<Entry>, tombstones: Set<Long> = deleted) {
+        val allDeleted = deleted + tombstones
+        val validNew = new.filter { it.ts !in allDeleted }
+        val old = entries
+        val oldSet = old.toHashSet()
+        val newTs = validNew.map { it.ts }.toHashSet()
+        db.runInTransaction {
+            (allDeleted - deleted).chunked(500).forEach { dao.markDeleted(it.map { ts -> DeletedEntryRow(ts) }) }
+            old.filter { it.ts !in newTs }.map { it.ts }.chunked(500).forEach { dao.deleteAll(it) }
+            val changed = validNew.filter { it !in oldSet }
+            if (changed.isNotEmpty()) dao.insertAll(changed.map { EntryRow(it.ts, it.ml, it.kind) })
+        }
+        deleted = allDeleted
+        entries = validNew.sortedBy { it.ts }
+        // Ogni cambio delle bevute sposta il prossimo promemoria
+        if (old != entries) Reminder.reschedule(ctx)
+    }
+
+    private fun loadLongSet(key: String): Set<Long> = try {
+        longsFromJson(JSONArray(p.getString(key, "[]")))
+    } catch (e: Exception) { emptySet() }
+
+    private fun loadConvs(): List<Conv> = try {
+        convsFromJson(JSONArray(p.getString("convs", "[]")))
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun loadFavs(): List<Favorite> = try {
+        favsFromJson(JSONArray(p.getString("favs", "[]")))
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun saveConvs() {
+        p.edit().putString("convs", convsToJson(convs).toString()).putLong("cur", curId)
+            .putString("dconvs", JSONArray(delConvs.toList()).toString()).apply()
+    }
+
+    fun applySyncConvs(remote: List<Conv>, del: Set<Long>) {
+        delConvs = delConvs + del
+        val byId = HashMap<Long, Conv>()
+        (remote + convs).forEach { c ->
+            if (c.id !in delConvs) {
+                val o = byId[c.id]
+                if (o == null || c.ts > o.ts) byId[c.id] = c
+            }
+        }
+        convs = byId.values.sortedByDescending { it.ts }.take(50)
+        saveConvs()
+    }
+
+    fun addMsg(user: Boolean, t: String) {
+        chat.add(user to t)
+        saveChat()
+    }
+
+    fun saveChat() {
+        if (chat.isEmpty()) return
+        if (curId == 0L) curId = System.currentTimeMillis()
+        val first = chat.firstOrNull { it.first }?.second ?: "Chat"
+        val title = first.removePrefix("📷 ").trim().take(40).ifBlank { "Chat" }
+        val c = Conv(curId, title, System.currentTimeMillis(), chat.toList().takeLast(200))
+        convs = (listOf(c) + convs.filter { it.id != curId }).take(50)
+        saveConvs()
+    }
+
+    fun newChat() {
+        if (aiBusy) return
+        proposal = null; pendingActions = emptyList()
+        saveChat()
+        chat.clear()
+        pendingPhoto = null
+        curId = 0L
+        saveConvs()
+    }
+
+    fun openChat(id: Long) {
+        if (aiBusy) return
+        proposal = null; pendingActions = emptyList()
+        saveChat()
+        val c = convs.firstOrNull { it.id == id } ?: return
+        chat.clear()
+        chat.addAll(c.msgs)
+        pendingPhoto = null
+        curId = id
+        saveConvs()
+    }
+
+    fun deleteChat(id: Long) {
+        if (aiBusy) return
+        if (curId == id) { proposal = null; pendingActions = emptyList() }
+        delConvs = delConvs + id
+        convs = convs.filter { it.id != id }
+        if (curId == id) {
+            chat.clear()
+            curId = 0L
+        }
+        saveConvs()
+    }
+
+    // Obiettivo valido in un certo momento: il passato non cambia se l'obiettivo viene modificato
+    fun goalAt(ts: Long): Int = goalHist.lastOrNull { it.first <= ts }?.second ?: goalMl
+
+    fun goalHistory(): List<Pair<Long, Int>> = goalHist.toList()
+
+    fun applyGoalHistory(remote: List<Pair<Long, Int>>) {
+        goalHist = (remote + goalHist).filter { it.second in 1000..6000 }.associate { it.first to it.second }.toList().sortedBy { it.first }
+    }
+
+    @Synchronized fun editEntry(old: Entry, ml: Int, ts: Long, kind: Int) {
+        require(ml in 1..5000 && kind in DRINKS.indices && ts in 1..System.currentTimeMillis())
+        if (old !in entries) return
+        var t = ts
+        val used = entries.map { it.ts }.toHashSet() + deleted
+        while (t in used) t++
+        replaceEntries(entries - old + Entry(t, ml, kind), setOf(old.ts))
+        save()
+    }
+
+    // Inizio del primo giorno con almeno una bevuta (0 se non ce ne sono)
+    fun firstDay(): Long = entries.minOfOrNull { it.ts }?.let { startOfDay(it) } ?: 0L
+
+    fun save() {
+        if (goalMl != lastGoal) {
+            val today = startOfDay(System.currentTimeMillis())
+            var h = goalHist
+            if (h.isEmpty()) h = listOf(0L to lastGoal)
+            goalHist = h.filter { it.first != today } + (today to goalMl)
+            lastGoal = goalMl
+        }
+        p.edit().putInt("theme", theme).putInt("weight", weight).putInt("activity", activity)
+            .putInt("goal", goalMl).putBoolean("done", profileDone).putInt("sh", startH).putInt("eh", endH)
+            .putInt("evm", everyMin).putBoolean("nt", notify).putBoolean("linked", linked)
+            .putString("deleted", JSONArray(deleted.toList()).toString())
+            .putBoolean("qon", quietOn).putInt("qf", quietFrom).putInt("qt", quietTo)
+            .putString("favs", favsToJson(favs).toString())
+            .putString("liq", liquidsToJson(liquids).toString())
+            .putBoolean("wx", weatherOn).putString("aimodel", aiModel)
+            .putString("gh", goalHistToJson(goalHist).toString()).remove("ai").apply()
+        ps.edit().putString("ai", aiKey).apply()
+        WaterWidget.refresh(ctx)
+    }
+
+    @Synchronized fun addEntry(ml: Int, ts: Long = System.currentTimeMillis(), kind: Int = 0): Entry {
+        require(ml in 1..5000 && kind in DRINKS.indices)
+        require(ts in 1..System.currentTimeMillis())
+        // Il timestamp identifica la bevuta (sync, eliminazioni): deve essere unico
+        var t = ts
+        val used = entries.map { it.ts }.toHashSet() + deleted
+        while (t in used) t++
+        val e = Entry(t, ml, kind)
+        replaceEntries(entries + e)
+        save()
+        return e
+    }
+
+    companion object {
+        @Volatile private var inst: Model? = null
+        fun get(c: Context): Model = inst ?: synchronized(this) { inst ?: Model(c).also { inst = it } }
+    }
+
+    fun todayMl(): Int {
+        val s = startOfDay(System.currentTimeMillis())
+        return entries.filter { it.ts >= s && it.ts <= System.currentTimeMillis() }.sumOf { it.eff }
+    }
+}

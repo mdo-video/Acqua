@@ -14,11 +14,10 @@ jobs:
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q app.zip -d src
       - name: Chiave di firma
         run: |
           test -n "$KEYSTORE_BASE64" || { echo "Manca il secret KEYSTORE_BASE64"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 -d > src/app/release.jks
+          echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,11 +26,11 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build
-        working-directory: src
         run: gradle assembleRelease -Pvc=${{ github.run_number }} -PghRepo=${{ github.repository }} --no-daemon
       - name: Release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp src/app/build/outputs/apk/release/app-release.apk Acqua.apk
+          cp app/build/outputs/apk/release/app-release.apk Acqua.apk
           gh release create v1.0.${{ github.run_number }} Acqua.apk --title "v1.0.${{ github.run_number }}" --notes "Build automatica"

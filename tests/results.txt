@@ -1,0 +1,18 @@
+PASS acqua 250 ml
+PASS litri decimali
+PASS centilitri
+PASS limite
+PASS negazione
+PASS domanda
+PASS stima
+PASS non liquido
+PASS quantit? zero
+PASS prima della finestra
+PASS inizio della finestra
+PASS pausa silenziosa
+PASS fine pausa
+PASS fine esclusiva
+PASS ora legale primavera
+PASS ora solare autunno
+PASS pausa sovrapposta all'inizio
+17 checks passed

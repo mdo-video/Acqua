@@ -1,0 +1,179 @@
+package app.acqua
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.widget.RemoteViews
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+class ReminderWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
+    override fun doWork(): Result {
+        val m = Model.get(applicationContext)
+        val done = m.todayMl()
+        val left = m.goalMl - done
+        // Anche se salto la notifica (sei in anticipo) il conto riparte da adesso
+        if (Reminder.allowed(m)) {
+            m.lastRemTs = System.currentTimeMillis()
+            if (left > 0 && done < Reminder.expected(m)) {
+                Reminder.post(applicationContext, "water", 0, alert = true)
+            }
+        }
+        Reminder.reschedule(applicationContext, fromWorker = true)
+        return Result.success()
+    }
+}
+
+fun litri(ml: Int): String = String.format(Locale.ITALY, "%.1f", ml / 1000.0)
+
+object Reminder {
+    private const val MIN = 60_000L
+    private val WATER_ML = listOf(50, 100, 150, 200)
+
+    fun schedule(c: Context) {
+        Weekly.schedule(c)
+        reschedule(c)
+    }
+
+    // Solo il promemoria dell'acqua: si richiama a ogni cambio delle bevute
+    fun reschedule(c: Context, fromWorker: Boolean = false) {
+        val m = Model.get(c)
+        val wm = WorkManager.getInstance(c)
+        if (!m.notify || !m.profileDone) { wm.cancelUniqueWork("rem"); c.getSystemService(NotificationManager::class.java).cancel(1); return }
+        wm.enqueueUniqueWork(
+            "rem", if (fromWorker) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(nextDelay(m), TimeUnit.MILLISECONDS).build()
+        )
+    }
+
+    // Quanto dovresti aver bevuto a quest'ora (compresa la quota di questo promemoria)
+    fun expected(m: Model): Int {
+        val n = Calendar.getInstance()
+        val h = n.get(Calendar.HOUR_OF_DAY) + n.get(Calendar.MINUTE) / 60.0
+        val step = m.everyMin / 60.0
+        val span = (m.endH - m.startH) + step
+        val f = ((h - m.startH + step) / span).coerceIn(0.0, 1.0)
+        return (m.goalMl * f).toInt()
+    }
+
+    // Prossimo promemoria = (ultima bevuta o ultimo promemoria) + pausa adattiva.
+    // La pausa è il tempo che resta nella finestra diviso le porzioni che mancano:
+    // se sei indietro si accorcia (minimo 30 min), se sei avanti si allunga (massimo 1,5 x "Ritmo").
+    fun nextTs(m: Model, now: Long = System.currentTimeMillis()): Long {
+        val day = startOfDay(now)
+        val startTs = ReminderClock.atHour(now, m.startH)
+        val endTs = ReminderClock.atHour(now, m.endH)
+        val tomorrow = ReminderClock.nextAllowedStart(now, m.startH, m.endH, m.quietOn, m.quietFrom, m.quietTo)
+        val qFrom = ReminderClock.atHour(now, m.quietFrom)
+        val qTo = ReminderClock.atHour(now, m.quietTo)
+
+        val done = m.entries.filter { it.ts in day..now }.sumOf { it.eff }
+        if (done >= m.goalMl || now >= endTs) return tomorrow
+
+        val lastDrink = m.entries.filter { it.ts in day..now && it.eff > 0 }.maxOfOrNull { it.ts } ?: 0L
+        val lastRem = m.lastRemTs.takeIf { it >= day } ?: 0L
+        val anchor = maxOf(lastDrink, lastRem)
+
+        var t: Long
+        if (anchor == 0L) {
+            t = maxOf(startTs, now + MIN)
+        } else {
+            val from = maxOf(now, startTs)
+            var remain = (endTs - from).coerceAtLeast(0L)
+            if (m.quietOn) remain -= (minOf(endTs, qTo) - maxOf(from, qFrom)).coerceAtLeast(0L)
+            val portion = m.goalMl * m.everyMin / ((m.endH - m.startH) * 60.0)
+            val portions = (m.goalMl - done) / portion
+            val gapMin = (remain / MIN.toDouble() / portions).coerceIn(30.0, m.everyMin * 1.5)
+            t = maxOf(anchor + (gapMin * MIN).toLong(), now + MIN)
+        }
+        if (t < startTs) t = startTs
+        if (m.quietOn && t >= qFrom && t < qTo) t = qTo
+        return if (t >= endTs) tomorrow else t
+    }
+
+    fun allowed(m: Model, now: Long = System.currentTimeMillis()): Boolean =
+        m.notify && m.profileDone && ReminderClock.allowed(now, m.startH, m.endH, m.quietOn, m.quietFrom, m.quietTo)
+
+    fun nextDelay(m: Model): Long = (nextTs(m) - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    fun nextTime(m: Model): String = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(nextTs(m)))
+
+    private class Btn(val label: String, val ml: Int, val kind: Int, val mode: String?, val li: Int = -1)
+
+    // Tre schermate con le stesse quantità (50/100/150/200 ml):
+    // "water" = acqua + tasto Altro; "liq" = scegli il liquido; "qty" = quantità per il liquido scelto (li = posizione in elenco)
+    fun post(c: Context, mode: String, li: Int, alert: Boolean) {
+        val m = Model.get(c)
+        val left = (m.goalMl - m.todayMl()).coerceAtLeast(0)
+        if (alert && (!allowed(m) || left == 0)) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val nm = c.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("acqua", "Promemoria acqua", NotificationManager.IMPORTANCE_DEFAULT))
+
+        val liquid = m.liquids.getOrNull(li)
+        val btns: List<Btn> = when (mode) {
+            "liq" -> m.liquids.take(4).mapIndexed { j, lq -> Btn(lq.name.take(14), 0, lq.kind, "qty", j) } +
+                Btn("‹ Acqua", 0, 0, "water")
+            "qty" -> WATER_ML.map { Btn("$it ml", it, liquid?.kind ?: 0, null) } + Btn("‹ Indietro", 0, 0, "liq")
+            else -> WATER_ML.map { Btn("$it ml", it, 0, null) } + Btn("Altro", 0, 0, "liq")
+        }
+        val msg = when (mode) {
+            "liq" -> if (m.liquids.isEmpty()) "Nessun liquido: aggiungili nelle impostazioni" else "Che liquido hai bevuto?"
+            "qty" -> "Quanti ml di ${liquid?.name ?: "liquido"}?"
+            else -> "Ti mancano ${litri(left)} L. Quanta acqua hai bevuto?"
+        }
+        val base = when (mode) { "liq" -> 1; "qty" -> 2 + li; else -> 0 }
+        val ids = intArrayOf(R.id.n_b1, R.id.n_b2, R.id.n_b3, R.id.n_b4, R.id.n_b5)
+
+        fun view(): RemoteViews {
+            val rv = RemoteViews(c.packageName, R.layout.notif)
+            rv.setViewVisibility(R.id.n_text, View.VISIBLE)
+            rv.setTextViewText(R.id.n_text, msg)
+            ids.forEachIndexed { i, id ->
+                val b = btns.getOrNull(i)
+                if (b == null) {
+                    rv.setViewVisibility(id, View.GONE)
+                } else {
+                    rv.setViewVisibility(id, View.VISIBLE)
+                    rv.setTextViewText(id, b.label)
+                    val ix = Intent(c, AddReceiver::class.java).putExtra("ml", b.ml).putExtra("kind", b.kind)
+                    if (b.mode != null) ix.putExtra("mode", b.mode).putExtra("li", b.li)
+                    val pi = PendingIntent.getBroadcast(
+                        c, 100 + base * 10 + i, ix,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                    rv.setOnClickPendingIntent(id, pi)
+                }
+            }
+            return rv
+        }
+
+        val open = PendingIntent.getActivity(
+            c, 0, Intent(c, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = Notification.Builder(c, "acqua")
+            .setSmallIcon(R.drawable.ic_fg)
+            .setContentTitle("È ora di bere")
+            .setContentText("Ti mancano ${litri(left)} L per oggi")
+            .setSubText("Mancano ${litri(left)} L")
+            .setStyle(Notification.DecoratedCustomViewStyle())
+            .setCustomContentView(view())
+            .setCustomBigContentView(view())
+            .setOnlyAlertOnce(!alert)
+            .setContentIntent(open).setAutoCancel(true).build()
+        nm.notify(1, n)
+    }
+}

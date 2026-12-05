@@ -1,0 +1,30 @@
+package app.acqua
+
+import java.util.Calendar
+import java.util.TimeZone
+
+fun main() {
+    var count = 0
+    fun verify(label: String, ok: Boolean) { check(ok) { label }; println("PASS $label"); count++ }
+    verify("acqua 250 ml", LocalCommand.parse("Ho bevuto 250 ml di acqua") == LocalCommand.Parsed(250, 0))
+    verify("litri decimali", LocalCommand.parse("Registra 0,5 l di tè") == LocalCommand.Parsed(500, 1))
+    verify("centilitri", LocalCommand.parse("aggiungi 20 cl di caffè") == LocalCommand.Parsed(200, 2))
+    verify("limite", LocalCommand.parse("ho bevuto 6 litri") == null)
+    verify("negazione", LocalCommand.parse("non ho bevuto 250 ml") == null)
+    verify("domanda", LocalCommand.parse("ho bevuto 250 ml?") == null)
+    verify("stima", LocalCommand.parse("ho bevuto circa 250 ml") == null)
+    verify("non liquido", LocalCommand.parse("ho bevuto 250 ml di latte") == null)
+    verify("quantità zero", LocalCommand.parse("ho bevuto 0 ml") == null)
+    TimeZone.setDefault(TimeZone.getTimeZone("Europe/Rome"))
+    fun ts(y: Int, m: Int, d: Int, h: Int, min: Int = 0): Long = Calendar.getInstance().apply { clear(); set(y,m-1,d,h,min) }.timeInMillis
+    fun allowed(t: Long) = ReminderClock.allowed(t,8,22,true,13,14)
+    verify("prima della finestra", !allowed(ts(2026,12,5,7,59)))
+    verify("inizio della finestra", allowed(ts(2026,12,5,8)))
+    verify("pausa silenziosa", !allowed(ts(2026,12,5,13)))
+    verify("fine pausa", allowed(ts(2026,12,5,14)))
+    verify("fine esclusiva", !allowed(ts(2026,12,5,22)))
+    verify("ora legale primavera", ReminderClock.atHour(ts(2026,3,28,21),8,1) == ts(2026,3,29,8))
+    verify("ora solare autunno", ReminderClock.atHour(ts(2026,10,24,21),8,1) == ts(2026,10,25,8))
+    verify("pausa sovrapposta all'inizio", ReminderClock.nextAllowedStart(ts(2026,12,5,22),8,22,true,7,10) == ts(2026,12,6,10))
+    println("$count checks passed")
+}
