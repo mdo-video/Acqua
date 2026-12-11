@@ -297,13 +297,13 @@ fun Today(m: Model, a: MainActivity) {
                         strokeCap = StrokeCap.Round)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("$done", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                        Text("ml analcolici", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("ml per l’obiettivo", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                         Text("di ${m.goalMl} ml", color = cs.onSurfaceVariant)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricTile("Mancano", "$remaining ml", Modifier.weight(1f))
-                    MetricTile("Volume totale", "$rawMl ml", Modifier.weight(1f))
+                    MetricTile("Totale bevuto", "$rawMl ml", Modifier.weight(1f))
                 }
                 Text(if (remaining == 0) "Hai raggiunto il tuo obiettivo. Nessun recupero necessario."
                     else "Distribuisci le bevute durante la giornata.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -560,17 +560,18 @@ fun History(m: Model, a: MainActivity) {
     var editing by remember { mutableStateOf<Entry?>(null) }
     var adding by remember { mutableStateOf(false) }
     val f = SimpleDateFormat("yyyyMMdd", Locale.ITALY)
-    val totals = m.entries.groupBy { f.format(Date(it.ts)) }.mapValues { en -> en.value.sumOf { it.eff } }
-    val days = ((range - 1) downTo 0).map { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -it) }.time }
+    val now = System.currentTimeMillis()
+    val totals = m.entries.filter { it.ts <= now }.groupBy { f.format(Date(it.ts)) }.mapValues { en -> en.value.sumOf { it.eff } }
+    val days = ((range - 1) downTo 0).map { Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -it) }.time }
     val vals = days.map { totals[f.format(it)] ?: 0 }
     // Medie e conteggi partono dal primo giorno in cui hai usato l'app
     val first = m.firstDay()
     val counted = if (first == 0L) 0 else days.count { startOfDay(it.time) >= first }
     val nDays = if (counted == 0) range else counted
-    val top = maxOf(m.goalMl, vals.max()).toFloat()
+    val top = maxOf(1, m.goalMl, vals.max()).toFloat()
     // Giorno toccato nel grafico (-1 = nessuno); si riazzera cambiando periodo
     var sel by rememberSaveable { mutableStateOf(-1) }
-    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
         Text("Statistiche", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text("Le tue abitudini di idratazione", color = cs.onSurfaceVariant)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -579,7 +580,7 @@ fun History(m: Model, a: MainActivity) {
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 24.dp).height(190.dp),
+            Modifier.fillMaxWidth().padding(top = 12.dp).height(166.dp),
             verticalAlignment = Alignment.Bottom
         ) {
             days.forEachIndexed { i, d ->
@@ -589,7 +590,7 @@ fun History(m: Model, a: MainActivity) {
                     verticalArrangement = Arrangement.Bottom
                 ) {
                     Box(
-                        Modifier.fillMaxWidth(if (range == 7) 0.6f else 0.7f).height((150f * vals[i] / top).dp + 2.dp)
+                        Modifier.fillMaxWidth(if (range == 7) 0.6f else 0.7f).height((128f * vals[i] / top).dp + 2.dp)
                             .background(
                                 when {
                                     sel == i -> cs.tertiary
@@ -612,7 +613,7 @@ fun History(m: Model, a: MainActivity) {
             val d = days[sel]
             val goalD = m.goalAt(d.time)
             val key = f.format(d)
-            val dayEntries = m.entries.filter { f.format(Date(it.ts)) == key }.sortedBy { it.ts }
+            val dayEntries = m.entries.filter { it.ts <= now && f.format(Date(it.ts)) == key }.sortedBy { it.ts }
             val hm = SimpleDateFormat("HH:mm", Locale.ITALY)
             Surface(
                 shape = RoundedCornerShape(16.dp), color = cs.surfaceContainer,
@@ -655,34 +656,109 @@ fun History(m: Model, a: MainActivity) {
                 )
             }
         }
-        val now = System.currentTimeMillis()
         val periodEntries = m.entries.filter { it.ts in startOfDay(days.first().time)..now }
-        val goalDays = days.indices.count { vals[it] >= m.goalAt(days[it].time) }
-        Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetricTile("Media al giorno", "${litri(vals.sum() / nDays)} L", Modifier.weight(1f))
-            MetricTile("Obiettivi", if (counted == 0) "—" else "$goalDays/$nDays", Modifier.weight(1f))
+        val goalDays = days.indices.count { i -> counted > 0 && startOfDay(days[i].time) >= first && vals[i] >= m.goalAt(days[i].time) }
+        val effectiveMl = periodEntries.sumOf { it.eff }
+        val totalMl = periodEntries.sumOf { it.ml }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile("Media analcolica", if (counted == 0) "—" else "${effectiveMl / nDays} ml", Modifier.weight(1f))
+            MetricTile("Giorni a obiettivo", if (counted == 0) "—" else "$goalDays/$nDays", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetricTile("Liquidi totali", "${litri(periodEntries.sumOf { it.ml })} L", Modifier.weight(1f))
+            MetricTile("Totale bevuto", "${litri(totalMl)} L", Modifier.weight(1f))
             MetricTile("Registrazioni", "${periodEntries.size}", Modifier.weight(1f))
         }
-        Spacer(Modifier.height(20.dp))
-        Sect("Bevande nel periodo") {
-            val totalRaw = periodEntries.sumOf { it.ml }
-            if (totalRaw == 0) Text("Nessuna bevanda registrata.", color = cs.onSurfaceVariant)
-            else periodEntries.groupBy { it.kind }.entries.sortedByDescending { item -> item.value.sumOf { it.ml } }.forEach { item ->
-                val volume = item.value.sumOf { it.ml }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(DRINKS.getOrElse(item.key) { DRINKS[0] }.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    Text("$volume ml · ${volume * 100 / totalRaw}%")
-                }
-                LinearProgressIndicator(progress = { volume.toFloat() / totalRaw }, modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)))
-                Text("${item.value.sumOf { it.eff }} ml analcolici", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Text("Le bevande analcoliche sono conteggiate per volume; l’alcol resta nello storico. I dati storici sono ricalcolati con la nuova convenzione.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
+        Spacer(Modifier.height(16.dp))
+        DrinkBreakdown(periodEntries, range)
+        Spacer(Modifier.height(16.dp))
         SmartAnalytics(m, a, range)
         BadgesSection(m)
+    }
+}
+
+/** Largest remainder allocation: integer labels add up to exactly 100. */
+private fun drinkShares(volumes: List<Int>): List<Int> {
+    val total = volumes.sumOf { it.toLong() }
+    if (total <= 0L) return volumes.map { 0 }
+    val shares = volumes.map { (it.toLong() * 100 / total).toInt() }.toMutableList()
+    val order = volumes.indices.sortedByDescending { volumes[it].toLong() * 100 % total }
+    order.take(100 - shares.sum()).forEach { shares[it]++ }
+    return shares
+}
+
+@Composable
+private fun DrinkBreakdown(entries: List<Entry>, range: Int) {
+    val cs = MaterialTheme.colorScheme
+    val groups = entries.groupBy { it.kind }.entries
+        .filter { it.value.sumOf { e -> e.ml } > 0 }
+        .sortedWith(compareByDescending<Map.Entry<Int, List<Entry>>> { it.value.sumOf { e -> e.ml } }.thenBy { it.key })
+    val volumes = groups.map { it.value.sumOf { e -> e.ml } }
+    val total = volumes.sum()
+    val shares = drinkShares(volumes)
+    val effective = entries.sumOf { it.eff }
+    var expanded by rememberSaveable(range) { mutableStateOf<Int?>(null) }
+    val palette = listOf(cs.primary, Color(0xFF66A889), Color(0xFFAA8767), Color(0xFFF2BE5E),
+        Color(0xFFE39B60), Color(0xFFDA7586), Color(0xFF9B8ED6), Color(0xFF91B7C7),
+        Color(0xFFE1D268), Color(0xFF64B8BE), Color(0xFFBD9B76), Color(0xFF9EAD69), cs.outline)
+    Sect("Bevande nel periodo") {
+        Text("Ultimi $range giorni", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        if (total <= 0) {
+            Text("Nessuna bevanda registrata.", color = cs.onSurfaceVariant)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(String.format(Locale.ITALY, "%.2f L", total / 1000.0),
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Liquidi complessivi", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(8.dp))) {
+                groups.forEachIndexed { index, group ->
+                    Box(Modifier.weight(volumes[index].toFloat()).fillMaxHeight()
+                        .background(palette.getOrElse(group.key) { cs.outline }))
+                }
+            }
+            groups.forEachIndexed { index, group ->
+                val label = when (group.key) {
+                    4 -> "Bevande alcoliche"
+                    else -> DRINKS.getOrNull(group.key)?.label ?: "Non classificata"
+                }
+                val named = group.value.any { !it.productName.isNullOrBlank() }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val rowModifier = if (named) Modifier.fillMaxWidth().clickable {
+                        expanded = if (expanded == group.key) null else group.key
+                    } else Modifier.fillMaxWidth()
+                    Row(rowModifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(10.dp).background(palette.getOrElse(group.key) { cs.outline }, CircleShape))
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${volumes[index]} ml", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("${shares[index]}%", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                        }
+                        if (named) Text(if (expanded == group.key) "▴" else "▾", color = cs.onSurfaceVariant)
+                    }
+                    if (named && expanded == group.key) {
+                        group.value.groupBy { it.productName?.takeIf { name -> name.isNotBlank() } ?: "Senza nome prodotto" }
+                            .entries.sortedByDescending { it.value.sumOf { e -> e.ml } }.forEach { product ->
+                                Row(Modifier.fillMaxWidth().padding(start = 18.dp, top = 2.dp, bottom = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(product.key, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                    Text("${product.value.sumOf { it.ml }} ml", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                    }
+                }
+            }
+            HorizontalDivider(color = cs.outlineVariant)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Volume per l’obiettivo", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                Text(String.format(Locale.ITALY, "%.2f L", effective / 1000.0), fontWeight = FontWeight.Bold)
+            }
+            if (effective != total) {
+                Text("Alcol e bevande non classificate non concorrono all’obiettivo.",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+        }
     }
 }
 
