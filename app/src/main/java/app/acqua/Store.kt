@@ -260,8 +260,14 @@ class Model private constructor(c: Context) {
         runCatching {
             val data = JSONObject(p.getString("chat_states", "{}") ?: "{}")
             data.keys().forEach { key -> key.toLongOrNull()?.let { id ->
-                if (convs.any { it.id == id } && id !in delConvs) chatStates[id] = ChatState.fromJson(data.getJSONObject(key))
+                val conv = convs.firstOrNull { it.id == id }
+                val record = data.getJSONObject(key)
+                if (conv != null && id !in delConvs && !(record.optBoolean("busy") && conv.msgs.lastOrNull()?.first == false))
+                    chatStates[id] = ChatState.fromJson(record)
             } }
+        }
+        convs.filter { it.msgs.lastOrNull()?.first == true && chatState(it.id) == ChatState() }.forEach {
+            chatStates[it.id] = ChatState(error = "Risposta non completata. Tocca Riprova.")
         }
     }
 
@@ -345,8 +351,8 @@ class Model private constructor(c: Context) {
         }
         oldConvs.filter { it.id !in delConvs && chatState(it.id) != ChatState() }.forEach { byId[it.id] = it }
         val ordered = byId.values.sortedByDescending { it.ts }
-        val protected = ordered.filter { chatState(it.id) != ChatState() || it.id == curId }
-        val merged = (protected + ordered.filter { it !in protected }.take((50 - protected.size).coerceAtLeast(0))).sortedByDescending { it.ts }
+        val retainedConversations = ordered.filter { chatState(it.id) != ChatState() || it.id == curId }
+        val merged = (retainedConversations + ordered.filter { it !in retainedConversations }.take((50 - retainedConversations.size).coerceAtLeast(0))).sortedByDescending { it.ts }
         if (merged != oldConvs) {
             convs = merged
             if (curId in delConvs) { chat.clear(); curId = 0L; pendingPhotoId = null }
@@ -377,8 +383,8 @@ class Model private constructor(c: Context) {
         val title = ChatPhotos.shown(msgs.firstOrNull { it.first }?.second ?: "Chat").take(40)
         val c = Conv(id, title, System.currentTimeMillis(), msgs)
         val ordered = listOf(c) + convs.filter { it.id != id }
-        val protected = ordered.filter { chatState(it.id) != ChatState() || it.id == id || it.id == curId }
-        convs = (protected + ordered.filter { it !in protected }.take((50 - protected.size).coerceAtLeast(0))).sortedByDescending { it.ts }
+        val retainedConversations = ordered.filter { chatState(it.id) != ChatState() || it.id == id || it.id == curId }
+        convs = (retainedConversations + ordered.filter { it !in retainedConversations }.take((50 - retainedConversations.size).coerceAtLeast(0))).sortedByDescending { it.ts }
         saveConvs()
     }
 

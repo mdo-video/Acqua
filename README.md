@@ -42,3 +42,5 @@ Categorie estese con codici stabili (0–4 invariati), nome prodotto opzionale n
 
 ## Chat: continuità e allegati
 Richieste in scope applicativo per continuare dopo cambio schermata, conversazione o Activity finché Android mantiene il processo. Stato e conferme persistenti per chat; dopo interruzione del processo riprova esplicita, senza duplicare il messaggio. Foto in memoria privata locale, non caricate su Drive; le vecchie foto non conservate non si possono recuperare. Copia e selezione testo, modifica e reinvio (fork se già risposto, nessuna cancellazione delle bevute confermate). Test su dispositivo necessari.
+
+Per le richieste AI avviate dall'utente, un foreground service dataSync con notifica temporanea mantiene il processo attivo durante il normale passaggio in background; termina appena concluse tutte le richieste. Se Android arresta comunque il processo, è disponibile Riprova, non un reinvio automatico. Aggiunti test logici del formato allegati.

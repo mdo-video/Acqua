@@ -1122,7 +1122,7 @@ fun Assistant(m: Model, a: MainActivity) {
                                         color = cs.primaryContainer, contentColor = cs.onPrimaryContainer) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             ChatPhotos.id(t)?.let { id ->
-                                                ChatPhotoView(id, Modifier.fillMaxWidth().heightIn(max = 220.dp).clickable { zoomPhoto = id })
+                                                ChatPhotoView(id, Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 220.dp).clickable { zoomPhoto = id })
                                             }
                                             if (ChatPhotos.caption(t).isNotBlank() || ChatPhotos.id(t) == null)
                                                 SelectionContainer { Text(ChatPhotos.shown(t), style = MaterialTheme.typography.bodyLarge) }
@@ -1251,13 +1251,14 @@ fun Assistant(m: Model, a: MainActivity) {
 @Composable
 private fun ChatPhotoView(id: String, modifier: Modifier, large: Boolean = false) {
     val c = LocalContext.current.applicationContext
-    val bitmap by produceState<android.graphics.Bitmap?>(null, id, large) {
-        value = withContext(Dispatchers.IO) { ChatPhotos.read(c, id, if (large) 1600 else 480) }
+    val loaded by produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null, id, large) {
+        value = true to withContext(Dispatchers.IO) { runCatching { ChatPhotos.read(c, id, if (large) 1600 else 480) }.getOrNull() }
     }
-    val b = bitmap
+    val b = loaded.second
     if (b != null) Image(b.asImageBitmap(), "Foto allegata", modifier = modifier, contentScale = ContentScale.Fit)
     else Box(modifier, contentAlignment = Alignment.Center) {
-        Text("Foto non disponibile su questo dispositivo", style = MaterialTheme.typography.labelSmall)
+        if (loaded.first) Text("Foto non disponibile su questo dispositivo", style = MaterialTheme.typography.labelSmall)
+        else CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
     }
 }
 

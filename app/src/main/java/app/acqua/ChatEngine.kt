@@ -1,6 +1,14 @@
 package app.acqua
 
 import android.content.Context
+import android.content.Intent
+import android.app.Service
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.os.IBinder
+import androidx.core.content.ContextCompat
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
@@ -15,13 +23,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object ChatPhotos {
-    private val idPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-    private val envelope = Regex("^📷 \\[([0-9a-f-]{36})\\] ?")
-    fun id(raw: String): String? = envelope.find(raw)?.groupValues?.get(1)?.takeIf { idPattern.matches(it) }
-    fun caption(raw: String): String = if (id(raw) != null) raw.replaceFirst(envelope, "") else raw.removePrefix("📷 ")
-    fun shown(raw: String): String = caption(raw).ifBlank { "Foto" }
-    fun encode(text: String, id: String?): String =
-        if (id != null && idPattern.matches(id)) "📷 [" + id + "] " + text.trim() else text.trim()
+    fun id(raw: String) = ChatMessageText.id(raw)
+    fun caption(raw: String) = ChatMessageText.caption(raw)
+    fun shown(raw: String) = ChatMessageText.shown(raw)
+    fun encode(text: String, id: String?) = ChatMessageText.encode(text, id)
     private fun dir(c: Context) = File(c.noBackupFilesDir, "chat_photos").apply { mkdirs() }
     fun save(c: Context, bitmap: Bitmap): String {
         val id = UUID.randomUUID().toString()
@@ -32,7 +37,7 @@ object ChatPhotos {
         } catch (e: Exception) { file.delete(); throw e }
     }
     fun read(c: Context, id: String, maxSide: Int = 1600): Bitmap? {
-        if (!idPattern.matches(id)) return null
+        if (!ChatMessageText.validId(id)) return null
         val path = File(dir(c), id + ".jpg").absolutePath
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
@@ -44,7 +49,7 @@ object ChatPhotos {
     fun prune(c: Context, retained: Set<String>) {
         dir(c).listFiles()?.forEach { file ->
             val id = file.name.removeSuffix(".jpg")
-            if (file.name.endsWith(".jpg") && idPattern.matches(id) && id !in retained &&
+            if (file.name.endsWith(".jpg") && ChatMessageText.validId(id) && id !in retained &&
                 System.currentTimeMillis() - file.lastModified() > 60_000L) file.delete()
         }
     }
@@ -78,6 +83,8 @@ data class ChatState(
 /** Application-process scope: does not retain Activity or screen. */
 object ChatEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    var activeRequests = 0
+        private set
     fun request(c: Context, m: Model, id: Long, sys: String, raw: String, history: List<Pair<Boolean, String>>) {
         if (id == 0L || m.chatState(id).busy) return
         val context = c.applicationContext
@@ -88,6 +95,9 @@ object ChatEngine {
             return
         }
         m.setChatState(id, ChatState(busy = true))
+        activeRequests++
+        // A visible foreground service prevents ordinary backgrounding from suspending a request.
+        runCatching { ContextCompat.startForegroundService(context, Intent(context, ChatKeepAliveService::class.java)) }
         scope.launch {
             try {
                 val r = withContext(Dispatchers.IO) {
@@ -131,7 +141,41 @@ object ChatEngine {
                 throw e
             } catch (e: Exception) {
                 m.setChatState(id, ChatState(error = e.message ?: "Errore di rete. Tocca Riprova."))
+            } finally {
+                activeRequests = (activeRequests - 1).coerceAtLeast(0)
+                ChatKeepAliveService.finishIfIdle()
             }
         }
+    }
+}
+
+/** Short-lived, visible service, started only for user-initiated network requests. */
+class ChatKeepAliveService : Service() {
+    companion object {
+        private var running: ChatKeepAliveService? = null
+        fun finishIfIdle() {
+            if (ChatEngine.activeRequests == 0) running?.stopSelf()
+        }
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        running = this
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("acqua_chat", "Elaborazione assistente", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 4107, Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = Notification.Builder(this, "acqua_chat").setSmallIcon(R.drawable.ic_fg)
+            .setContentTitle("Acqua · Assistente")
+            .setContentText("Elaborazione in corso, anche in background")
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).build()
+        startForeground(4107, n)
+        if (ChatEngine.activeRequests == 0) stopSelf(startId)
+        return START_NOT_STICKY
+    }
+    override fun onDestroy() {
+        if (running === this) running = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
     }
 }
