@@ -64,8 +64,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        photoUri = savedInstanceState?.getString("photo_uri")?.let(Uri::parse)
         model = vm.model
-        vm.attach { onAiResult(it) }
         if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         Reminder.schedule(this)
         setContent { App(model, this) }
@@ -97,6 +97,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        photoUri?.let { outState.putString("photo_uri", it.toString()) }
+    }
+
     override fun onStart() {
         super.onStart()
         if (::model.isInitialized && model.linked) startSync(allowPrompt = false)
@@ -104,7 +109,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        vm.detach()
         super.onDestroy()
     }
 
@@ -268,21 +272,49 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun attach(uri: Uri) {
+        val target = model.curId
         lifecycleScope.launch {
-            val b = withContext(Dispatchers.IO) { Media.load(this@MainActivity, uri) }
-            if (b != null) model.pendingPhoto = b else model.addMsg(false, "Non riesco a leggere la foto.")
+            try {
+                val id = withContext(Dispatchers.IO) {
+                    val b = Media.load(applicationContext, uri) ?: error("Foto non leggibile")
+                    try { ChatPhotos.save(applicationContext, b) } finally { b.recycle() }
+                }
+                if (model.curId == target && !model.aiBusy) model.pendingPhotoId = id
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                if (model.curId == target) android.widget.Toast.makeText(this@MainActivity, "Foto non leggibile", android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
     fun askAi(text: String) {
-        if (model.aiBusy) return
-        val photo = model.pendingPhoto
-        model.pendingPhoto = null
-        model.pendingActions = emptyList()
-        model.proposal = null
+        if (model.aiBusy || model.chatState().hasConfirmation) return
+        val photo = model.pendingPhotoId
         if (text.isBlank() && photo == null) return
-        val shown = if (photo != null) "📷 " + text.ifBlank { "Foto" } else text
-        model.addMsg(true, shown)
+        model.pendingPhotoId = null
+        val raw = ChatPhotos.encode(text, photo)
+        model.addMsg(true, raw)
+        processChat(raw)
+    }
+
+    fun retryChat() {
+        if (model.aiBusy || model.chatError == null) return
+        val last = model.chat.lastOrNull()?.takeIf { it.first } ?: return
+        processChat(last.second)
+    }
+
+    fun editChatMessage(index: Int, text: String) {
+        val old = model.chat.getOrNull(index)?.takeIf { it.first } ?: return
+        val photo = ChatPhotos.id(old.second)
+        if (text.isBlank() && photo == null) return
+        val raw = ChatPhotos.encode(text, photo)
+        if (model.editMessage(index, raw)) processChat(raw)
+    }
+
+    private fun processChat(raw: String) {
+        model.setChatState(model.curId, ChatState())
+        val text = ChatPhotos.caption(raw)
+        val photo = ChatPhotos.id(raw)
         if (photo == null) {
             val goal = AssistantPolicy.explicitGoal(text)
             if (goal != null) {
@@ -308,47 +340,10 @@ class MainActivity : ComponentActivity() {
                 return
             }
         }
-        if (model.aiKey.isBlank()) {
-            model.addMsg(false, "Inserisci prima la chiave API in Impostazioni.")
-            return
-        }
-        model.aiBusy = true
-        val cleanHistory = model.chat.filterNot { !it.first && AssistantPolicy.isLegacyStatus(it.second) }
-            .map { (user, message) -> user to if (user) message else AssistantPolicy.cleanLegacy(message) }
-        vm.askAi(model.aiKey, aiSystem(), cleanHistory, photo, text, model.aiModel)
+        val history = model.chat.filterNot { !it.first && AssistantPolicy.isLegacyStatus(it.second) }
+            .map { (user, message) -> user to if (user && ChatPhotos.id(message) != null) "[Foto allegata] " + ChatPhotos.shown(message) else if (user) message else AssistantPolicy.cleanLegacy(message) }
+        ChatEngine.request(applicationContext, model, model.curId, aiSystem(), raw, history)
     }
-
-    // Arriva dal ViewModel (anche dopo una rotazione dello schermo)
-    private fun onAiResult(out: AiOutcome) {
-        val r = out.json
-        if (r == null) {
-            model.addMsg(false, "Errore: ${out.error}")
-            model.aiBusy = false
-            return
-        }
-        val acts = r.optJSONArray("actions") ?: JSONArray()
-        val notes = mutableListOf<String>()
-        val pending = mutableListOf<JSONObject>()
-        for (i in 0 until minOf(acts.length(), 10)) {
-            val o = acts.optJSONObject(i) ?: continue
-            when (o.optString("type")) {
-                "propose_add" -> runAction(o)?.let { notes += it }
-                "set_goal" -> notes += "Per modificare il target, indica esplicitamente la quantità (es. imposta obiettivo a 1750 ml)."
-                "add", "remove_last", "clear_today", "set_profile", "set_reminders", "save_favorite",
-                "remove_favorite", "set_theme", "sync", "export_pdf", "export_csv" -> pending += o
-                else -> Unit
-            }
-        }
-        model.pendingActions = pending
-        val reply = AssistantPolicy.cleanLegacy(r.optString("reply", "")).ifBlank {
-            if (pending.isNotEmpty() || model.proposal != null) "Controlla la proposta qui sotto."
-            else "Non ho ricevuto una risposta utilizzabile. Riprova."
-        }
-        model.addMsg(false, (listOf(reply) + notes).joinToString("\n\n"))
-        model.aiBusy = false
-        if (model.linked) startSync(allowPrompt = false)
-    }
-
 
     fun confirmAiActions() {
         val actions = model.pendingActions

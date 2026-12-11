@@ -14,6 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.FilledIconButton
@@ -1007,7 +1011,7 @@ fun Assistant(m: Model, a: MainActivity) {
                     Text("Chat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp))
                     Button(
                         onClick = { m.newChat(); scope.launch { drawer.close() } },
-                        enabled = !m.aiBusy, modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -1023,17 +1027,17 @@ fun Assistant(m: Model, a: MainActivity) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(
                                     onClick = { m.openChat(cv.id); scope.launch { drawer.close() } },
-                                    enabled = !m.aiBusy, modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.fillMaxWidth()) {
-                                        Text(cv.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(cv.title + (if (m.chatState(cv.id).busy) " · in corso" else if (m.chatState(cv.id).error != null) " · da riprovare" else ""), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             SimpleDateFormat("d MMM HH:mm", Locale.ITALY).format(Date(cv.ts)),
                                             style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant
                                         )
                                     }
                                 }
-                                IconButton(onClick = { m.deleteChat(cv.id); if (m.linked) a.startSync() }, enabled = !m.aiBusy) {
+                                IconButton(onClick = { m.deleteChat(cv.id); if (m.linked) a.startSync() }, enabled = !m.chatState(cv.id).busy) {
                                     Icon(Icons.Default.Delete, contentDescription = "Elimina chat")
                                 }
                             }
@@ -1043,15 +1047,39 @@ fun Assistant(m: Model, a: MainActivity) {
             }
         }
     ) {
-        var text by rememberSaveable { mutableStateOf("") }
+        var text by rememberSaveable(m.curId) { mutableStateOf("") }
+        var editIndex by remember(m.curId) { mutableStateOf<Int?>(null) }
+        var editText by remember(m.curId) { mutableStateOf("") }
+        var zoomPhoto by remember(m.curId) { mutableStateOf<String?>(null) }
         var menu by remember { mutableStateOf(false) }
         val list = rememberLazyListState()
-        val messages = m.chat.mapNotNull { (user, raw) ->
+        val messages = m.chat.mapIndexedNotNull { index, (user, raw) ->
             if (!user && AssistantPolicy.isLegacyStatus(raw)) null
-            else (user to if (user) raw else AssistantPolicy.cleanLegacy(raw)).takeIf { it.second.isNotBlank() }
+            else Triple(index, user, if (user) raw else AssistantPolicy.cleanLegacy(raw)).takeIf { it.third.isNotBlank() }
+        }
+        val context = LocalContext.current
+        fun copyMessage(value: String) {
+            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Messaggio", value))
+        }
+        editIndex?.let { idx ->
+            AlertDialog(onDismissRequest = { editIndex = null }, title = { Text("Modifica messaggio") },
+                text = { Column {
+                    OutlinedTextField(editText, { editText = it }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                    Text("Se esiste già una risposta, viene creata una nuova conversazione. Le registrazioni già confermate non cambiano.",
+                        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                } },
+                confirmButton = { TextButton(onClick = { editIndex = null; a.editChatMessage(idx, editText) },
+                    enabled = editText.isNotBlank() || m.chat.getOrNull(idx)?.second?.let(ChatPhotos::id) != null) { Text("Salva e reinvia") } },
+                dismissButton = { TextButton(onClick = { editIndex = null }) { Text("Annulla") } })
+        }
+        zoomPhoto?.let { id ->
+            AlertDialog(onDismissRequest = { zoomPhoto = null }, title = { Text("Foto allegata") },
+                text = { ChatPhotoView(id, Modifier.fillMaxWidth().heightIn(max = 480.dp), true) },
+                confirmButton = { TextButton(onClick = { zoomPhoto = null }) { Text("Chiudi") } })
         }
         val pending = m.proposal != null || m.pendingActions.isNotEmpty() || m.confirmClear
-        val ready = !m.aiBusy && !pending && (text.isNotBlank() || m.pendingPhoto != null)
+        val ready = !m.aiBusy && !pending && (text.isNotBlank() || m.pendingPhotoId != null)
         fun send() { if (ready) { val msg = text.trim(); text = ""; a.askAi(msg) } }
         LaunchedEffect(m.chat.size, m.aiBusy, pending, m.curId) {
             val count = messages.size + if (m.aiBusy) 1 else 0
@@ -1066,7 +1094,7 @@ fun Assistant(m: Model, a: MainActivity) {
                     Text(if (m.aiBusy) "Elaborazione in corso" else if (m.aiKey.isBlank()) "Modalità offline" else "Acqua AI · Gemini",
                         color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 }
-                IconButton(onClick = { m.newChat(); text = "" }, enabled = !m.aiBusy) { Icon(Icons.Default.Add, "Nuova chat") }
+                IconButton(onClick = { m.newChat(); text = "" }) { Icon(Icons.Default.Add, "Nuova chat") }
             }
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
             if (messages.isEmpty() && !m.aiBusy && !pending) {
@@ -1086,12 +1114,24 @@ fun Assistant(m: Model, a: MainActivity) {
                 LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    items(messages) { (user, t) ->
+                    items(messages) { (index, user, t) ->
                         if (user) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Surface(shape = RoundedCornerShape(topStart=22.dp, topEnd=22.dp, bottomStart=22.dp, bottomEnd=6.dp),
-                                    color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, modifier = Modifier.widthIn(max = 300.dp)) {
-                                    Text(t, Modifier.padding(horizontal=15.dp, vertical=11.dp), style = MaterialTheme.typography.bodyLarge)
+                                Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 320.dp)) {
+                                    Surface(shape = RoundedCornerShape(topStart=22.dp, topEnd=22.dp, bottomStart=22.dp, bottomEnd=6.dp),
+                                        color = cs.primaryContainer, contentColor = cs.onPrimaryContainer) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            ChatPhotos.id(t)?.let { id ->
+                                                ChatPhotoView(id, Modifier.fillMaxWidth().heightIn(max = 220.dp).clickable { zoomPhoto = id })
+                                            }
+                                            if (ChatPhotos.caption(t).isNotBlank() || ChatPhotos.id(t) == null)
+                                                SelectionContainer { Text(ChatPhotos.shown(t), style = MaterialTheme.typography.bodyLarge) }
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = { copyMessage(ChatPhotos.shown(t)) }) { Text("Copia") }
+                                        TextButton(onClick = { editIndex = index; editText = ChatPhotos.caption(t) }, enabled = !m.aiBusy) { Text("Modifica") }
+                                    }
                                 }
                             }
                         } else {
@@ -1099,12 +1139,23 @@ fun Assistant(m: Model, a: MainActivity) {
                                 AssistantMark()
                                 Column(Modifier.weight(1f).padding(top=2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Text("Acqua", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.primary)
-                                    Text(t, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                                    SelectionContainer { Text(t, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface) }
+                                    TextButton(onClick = { copyMessage(t) }) { Text("Copia") }
                                 }
                             }
                         }
                     }
                     if (m.aiBusy) item { AssistantTyping() }
+                }
+            }
+            m.chatError?.let { error ->
+                Surface(shape = RoundedCornerShape(14.dp), color = cs.errorContainer,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Messaggio non completato", fontWeight = FontWeight.SemiBold, color = cs.onErrorContainer)
+                        Text(error, style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
+                        TextButton(onClick = { a.retryChat() }, enabled = !m.aiBusy) { Text("Riprova") }
+                    }
                 }
             }
             m.proposal?.let { pml ->
@@ -1149,15 +1200,11 @@ fun Assistant(m: Model, a: MainActivity) {
                     }
                 }
             }
-            m.pendingPhoto?.let { bmp ->
+            m.pendingPhotoId?.let { id ->
                 Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(), contentDescription = "Foto allegata",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp))
-                    )
+                    ChatPhotoView(id, Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).clickable { zoomPhoto = id })
                     Text("Foto allegata", Modifier.weight(1f).padding(start = 12.dp), color = cs.onSurfaceVariant)
-                    IconButton(onClick = { m.pendingPhoto = null }) {
+                    IconButton(onClick = { m.pendingPhotoId = null }) {
                         Icon(Icons.Default.Close, contentDescription = "Rimuovi foto")
                     }
                 }
@@ -1198,6 +1245,19 @@ fun Assistant(m: Model, a: MainActivity) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChatPhotoView(id: String, modifier: Modifier, large: Boolean = false) {
+    val c = LocalContext.current.applicationContext
+    val bitmap by produceState<android.graphics.Bitmap?>(null, id, large) {
+        value = withContext(Dispatchers.IO) { ChatPhotos.read(c, id, if (large) 1600 else 480) }
+    }
+    val b = bitmap
+    if (b != null) Image(b.asImageBitmap(), "Foto allegata", modifier = modifier, contentScale = ContentScale.Fit)
+    else Box(modifier, contentAlignment = Alignment.Center) {
+        Text("Foto non disponibile su questo dispositivo", style = MaterialTheme.typography.labelSmall)
     }
 }
 
