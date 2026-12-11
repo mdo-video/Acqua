@@ -74,7 +74,14 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
                 }
             }
         }
-        Text("Più intenso è il colore, più sei vicino all’obiettivo del giorno.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Nessun dato", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { level ->
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp))
+                    .background(if (level == 0f) cs.surfaceVariant else cs.primary.copy(alpha = 0.12f + level * 0.68f)))
+            }
+            Text("Obiettivo", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+        }
         HorizontalDivider()
         Text(selectedDay.format(DateTimeFormatter.ofPattern("EEEE d MMMM",Locale.ITALY)).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold)
         Text("${dayEntries.sumOf { it.eff }} ml per l’obiettivo · ${dayEntries.size} registrazioni", color = cs.onSurfaceVariant)

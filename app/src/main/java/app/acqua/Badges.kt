@@ -109,7 +109,7 @@ fun WeatherCard(m: Model) {
 @Composable
 fun BadgesSection(m: Model) {
     val cs = MaterialTheme.colorScheme
-    Text("Badge", Modifier.padding(top = 24.dp), style = MaterialTheme.typography.titleMedium)
+    Text("Traguardi", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
     val medals = remember(m.entries, m.goalMl, m.goalHistory(), startOfDay(System.currentTimeMillis())) { Badges.medals(m) }
     medals.chunked(2).forEach { r ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

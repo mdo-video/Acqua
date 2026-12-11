@@ -90,7 +90,7 @@ fun HydrationCoachCard(m: Model, now: Long) {
     }
     Surface(shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Piano intelligente", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Piano intelligente", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (!m.coachOn) {
                 Text("Adatta gli orari delle prossime bevute al tuo ritmo. Per adulti sani senza restrizioni di liquidi.", color = cs.onSurfaceVariant)
                 TextButton(onClick = { m.coachOn = true; m.save(); Reminder.reschedule(c) }) { Text("Attiva piano") }

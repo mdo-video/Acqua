@@ -9,6 +9,10 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,6 +35,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.input.ImeAction
 import kotlin.math.sin
 import kotlin.math.PI
@@ -86,6 +92,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
@@ -138,7 +145,12 @@ private val Light = lightColorScheme(
     primaryContainer = Color(0xFFCDE5FF), onPrimaryContainer = Color(0xFF001D32),
     background = Color(0xFFF3F7FA), surface = Color(0xFFFFFFFF),
     onBackground = Color(0xFF1A1C1E), onSurface = Color(0xFF1A1C1E),
-    surfaceVariant = Color(0xFFDEE3EB), onSurfaceVariant = Color(0xFF41484D),
+    secondary = Color(0xFF486578), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD3E8F4), onSecondaryContainer = Color(0xFF163344),
+    tertiary = Color(0xFF236B68), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFB7ECE5), onTertiaryContainer = Color(0xFF00201F),
+    surfaceVariant = Color(0xFFDEE7EE), onSurfaceVariant = Color(0xFF414C55),
+    outline = Color(0xFF727F89), outlineVariant = Color(0xFFCDD8E0),
     surfaceContainer = Color(0xFFFFFFFF)
 )
 private val Dark = darkColorScheme(
@@ -146,14 +158,21 @@ private val Dark = darkColorScheme(
     primaryContainer = Color(0xFF004A77), onPrimaryContainer = Color(0xFFCDE5FF),
     background = Color(0xFF101A23), surface = Color(0xFF182630),
     onBackground = Color(0xFFE2E2E6), onSurface = Color(0xFFE2E2E6),
-    surfaceVariant = Color(0xFF41484D), onSurfaceVariant = Color(0xFFC1C7CE),
+    secondary = Color(0xFFACCBDD), onSecondary = Color(0xFF193544),
+    secondaryContainer = Color(0xFF294555), onSecondaryContainer = Color(0xFFD3E8F4),
+    tertiary = Color(0xFF9BD6D0), onTertiary = Color(0xFF003735),
+    tertiaryContainer = Color(0xFF134F4D), onTertiaryContainer = Color(0xFFB7ECE5),
+    surfaceVariant = Color(0xFF2A3A46), onSurfaceVariant = Color(0xFFC1CDD6),
+    outline = Color(0xFF8293A0), outlineVariant = Color(0xFF354854),
     surfaceContainer = Color(0xFF20313E)
 )
 
 @Composable
 fun App(m: Model, a: MainActivity) {
     val dark = when (m.theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    MaterialTheme(colorScheme = if (dark) Dark else Light) {
+    MaterialTheme(colorScheme = if (dark) Dark else Light,
+        shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp))) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             var tab by rememberSaveable { mutableStateOf(0) }
             var edit by rememberSaveable { mutableStateOf(false) }
@@ -181,7 +200,8 @@ fun App(m: Model, a: MainActivity) {
                         }
                     }
                 ) { pad ->
-                    Box(Modifier.padding(pad)) {
+                    Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
+                      Box(Modifier.widthIn(max = 820.dp).fillMaxSize()) {
                         tabState.SaveableStateProvider(tab) {
                             when (tab) {
                                 0 -> Today(m, a)
@@ -190,6 +210,7 @@ fun App(m: Model, a: MainActivity) {
                                 else -> Options(m, a) { edit = true }
                             }
                         }
+                      }
                     }
                 }
             }
@@ -284,7 +305,7 @@ fun Today(m: Model, a: MainActivity) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Idratazione", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Idratazione", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(Date(currentTime)).replaceFirstChar { it.uppercase() },
                 color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
@@ -295,9 +316,9 @@ fun Today(m: Model, a: MainActivity) {
                     Text("Obiettivo di oggi", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(if (remaining == 0) "Raggiunto" else "${done * 100 / m.goalMl}%", color = cs.primary, fontWeight = FontWeight.Bold)
                 }
-                Box(Modifier.size(208.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxSize(),
-                        strokeWidth = 13.dp, color = cs.primary, trackColor = cs.primary.copy(alpha = 0.14f),
+                        strokeWidth = 11.dp, color = cs.primary, trackColor = cs.primary.copy(alpha = 0.14f),
                         strokeCap = StrokeCap.Round)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("$done", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
@@ -316,7 +337,7 @@ fun Today(m: Model, a: MainActivity) {
         Text("Aggiungi acqua", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(150, 250, 500).forEach { ml ->
-                Button(onClick = { a.add(ml) }, modifier = Modifier.weight(1f).height(60.dp),
+                Button(onClick = { a.add(ml) }, modifier = Modifier.weight(1f).height(54.dp),
                     shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(4.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("+$ml", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -331,8 +352,6 @@ fun Today(m: Model, a: MainActivity) {
             Spacer(Modifier.width(8.dp))
             Text("Registra qualsiasi bevanda")
         }
-        ContextCard(m, currentTime)
-        HydrationCoachCard(m, currentTime)
         if (m.favs.isNotEmpty()) {
             Text("Preferiti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             m.favs.chunked(2).forEach { rowFavs ->
@@ -394,9 +413,6 @@ fun Today(m: Model, a: MainActivity) {
                 }
             }
         }
-        TodayWeek(m, currentTime)
-        StreakCard(m)
-        WeatherCard(m)
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Bevute di oggi · ${todays.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             TextButton(onClick = { adding = true }) { Text("Altro orario") }
@@ -420,6 +436,11 @@ fun Today(m: Model, a: MainActivity) {
                 }
             }
         }
+        ContextCard(m, currentTime)
+        HydrationCoachCard(m, currentTime)
+        TodayWeek(m, currentTime)
+        StreakCard(m)
+        WeatherCard(m)
         editing?.let { e ->
             EntryDialog(
                 initial = e, dayStart = s, onDismiss = { editing = null },
@@ -522,11 +543,7 @@ fun EntryDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DRINKS.forEachIndexed { i, d ->
-                        FilterChip(selected = kind == i, onClick = { kind = i }, label = { Text(d.label) })
-                    }
-                }
+                DrinkCategoryPicker(kind, onSelect = { kind = it })
                 if (kind != 0) {
                     Text(
                         if (kind == 4 || kind == DrinkCatalog.UNKNOWN) "Registrato nello storico, escluso dall’obiettivo analcolico finché non classificato come tale." else "Il volume registrato conta per intero. Non significa acqua pura o assorbita.",
@@ -589,7 +606,7 @@ fun History(m: Model, a: MainActivity) {
     // Giorno toccato nel grafico (-1 = nessuno); si riazzera cambiando periodo
     var sel by rememberSaveable { mutableStateOf(-1) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Text("Statistiche", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text("Statistiche", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Le tue abitudini di idratazione", color = cs.onSurfaceVariant)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(7, 30).forEach { r ->
@@ -792,8 +809,8 @@ fun RangeDialog(onDismiss: () -> Unit, onPick: (Long, Long) -> Unit) {
 fun Sect(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            title, style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp)
+            title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 2.dp)
         )
         Surface(
             shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
@@ -824,24 +841,81 @@ fun Step(label: String, value: String, minus: () -> Unit, plus: () -> Unit, enab
 }
 
 @Composable
+private fun DrinkCategoryPicker(kind: Int, onSelect: (Int) -> Unit, firstIndex: Int = 0) {
+    var open by remember { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Categoria", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.small) {
+                Text(DRINKS.getOrElse(kind) { DRINKS[DrinkCatalog.UNKNOWN] }.label, Modifier.weight(1f), textAlign = TextAlign.Start)
+                Text("▾", style = MaterialTheme.typography.titleMedium)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false },
+                modifier = Modifier.widthIn(min = 220.dp, max = 320.dp).heightIn(max = 360.dp)) {
+                DRINKS.forEachIndexed { i, drink ->
+                    if (i >= firstIndex) DropdownMenuItem(
+                        text = { Text(drink.label, fontWeight = if (i == kind) FontWeight.Bold else FontWeight.Normal) },
+                        onClick = { open = false; onSelect(i) })
+                }
+            }
+        }
+    }
+}
+
+private val settingsLabels = listOf("Profilo", "Promemoria", "Bevande", "Dati", "App", "Giornata")
+private val settingsDescriptions = listOf("Obiettivo, aspetto e meteo", "Notifiche e ritmo delle bevute",
+    "Preferiti e registrazioni rapide", "Sincronizzazione ed esportazioni", "Assistente AI e aggiornamenti",
+    "Routine, attività e Health Connect")
+
+@Composable
 fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
     val c = LocalContext.current
     val cs = MaterialTheme.colorScheme
     fun commit() { m.save(); Reminder.schedule(c) }
-    var section by rememberSaveable { mutableStateOf(0) }
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(
-            "Impostazioni", style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(top = 24.dp, start = 4.dp)
-        )
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Profilo", "Promemoria", "Bevande", "Dati", "App", "Giornata").forEachIndexed { index, label ->
-                FilterChip(selected = section == index, onClick = { section = index }, label = { Text(label) })
+    val pager = rememberPagerState(pageCount = { settingsLabels.size })
+    val tabs = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val pageState = rememberSaveableStateHolder()
+    LaunchedEffect(pager.settledPage) {
+        val page = pager.settledPage
+        val visible = tabs.layoutInfo.visibleItemsInfo.firstOrNull { it.index == page }
+        if (visible == null || visible.offset < tabs.layoutInfo.viewportStartOffset ||
+            visible.offset + visible.size > tabs.layoutInfo.viewportEndOffset) tabs.animateScrollToItem(page)
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text("Impostazioni", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp))
+        LazyRow(state = tabs, modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(settingsLabels) { index, label ->
+                val active = pager.currentPage == index
+                Surface(shape = CircleShape,
+                    color = if (active) cs.primaryContainer else cs.surfaceContainer,
+                    contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    modifier = Modifier.clip(CircleShape).clickable(role = Role.Tab) {
+                        scope.launch { pager.animateScrollToPage(index) }
+                    }.semantics { selected = active }) {
+                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Text(label, style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                    }
+                }
             }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(settingsDescriptions[pager.currentPage], Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Text("${pager.currentPage + 1}/${settingsLabels.size}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        }
+        HorizontalDivider(color = cs.outlineVariant)
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalAlignment = Alignment.Top, userScrollEnabled = true) { section ->
+          pageState.SaveableStateProvider(section) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (section == 5) {
             ContextCard(m, System.currentTimeMillis(), compact = false)
             HealthConnectCard()
@@ -868,7 +942,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             TextButton(onClick = { sourceUri.openUri("https://www.efsa.europa.eu/it/safe2eat/your-nutrition-needs") }) { Text("Fonte EFSA") }
             TextButton(onClick = { sourceUri.openUri("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/") }) { Text("Fonte NHS") }
         }
-        if (section == 1) Sect("Hydration Coach") {
+        if (section == 1) Sect("Piano intelligente") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Suggerimenti adattivi", Modifier.weight(1f))
                 Switch(checked = m.coachOn, onCheckedChange = { m.coachOn = it; commit() })
@@ -940,9 +1014,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DRINKS.forEachIndexed { i, d -> FilterChip(selected = fkind == i, onClick = { fkind = i }, label = { Text(d.label) }) }
-                }
+                DrinkCategoryPicker(fkind, onSelect = { fkind = it })
                 Button(onClick = {
                     val v = fml.toIntOrNull()
                     if (fname.isNotBlank() && v != null && v in 20..5000) {
@@ -954,7 +1026,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                 }) { Text("Aggiungi") }
             }
         }
-        if (section == 2) Sect("Liquidi nella notifica") {
+        if (section == 2) Sect("Bevande nelle notifiche") {
             Text("Compaiono col tasto Altro nella notifica (massimo 4). Le quantità sono sempre quelle della notifica.", color = cs.onSurfaceVariant)
             m.liquids.forEachIndexed { i, lq ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -973,11 +1045,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                         singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DRINKS.forEachIndexed { i, d ->
-                        if (i > 0) FilterChip(selected = lkind == i, onClick = { lkind = i }, label = { Text(d.label.substringBefore(" ")) })
-                    }
-                }
+                DrinkCategoryPicker(lkind, onSelect = { lkind = it }, firstIndex = 1)
                 Button(onClick = {
                     // Senza nome usa l'etichetta del tipo scelto
                     val name = lname.trim().ifBlank { DRINKS.getOrElse(lkind) { DRINKS[0] }.label.substringBefore(" ") }
@@ -1042,7 +1110,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             }
             if (m.wxStatus.isNotEmpty()) Text(m.wxStatus, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (section == 3) Sect("Account Google") {
+        if (section == 3) Sect("Sincronizzazione Google Drive") {
             if (m.syncStatus.isNotEmpty()) Text(m.syncStatus, color = cs.onSurfaceVariant)
             Button(onClick = { a.startSync() }) { Text(if (m.linked) "Sincronizza ora" else "Accedi e sincronizza") }
         }
@@ -1067,14 +1135,15 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { a.checkUpdate() }, enabled = p == null) { Text("Controlla aggiornamenti") }
-                if (m.updateUrl != null) {
-                    Button(onClick = { a.installUpdate() }, enabled = p == null) { Text("Installa") }
-                }
-            }
+            OutlinedButton(onClick = { a.checkUpdate() }, enabled = p == null,
+                modifier = Modifier.fillMaxWidth()) { Text("Controlla aggiornamenti") }
+            if (m.updateUrl != null) Button(onClick = { a.installUpdate() }, enabled = p == null,
+                modifier = Modifier.fillMaxWidth()) { Text("Installa aggiornamento") }
         }
         Spacer(Modifier.height(8.dp))
+            }
+          }
+        }
     }
 }
 
@@ -1195,12 +1264,12 @@ fun Assistant(m: Model, a: MainActivity) {
                 }
             } else {
                 LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(messages) { (index, user, t) ->
                         if (user) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 320.dp)) {
+                                Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 560.dp)) {
                                     Surface(shape = RoundedCornerShape(topStart=22.dp, topEnd=22.dp, bottomStart=22.dp, bottomEnd=6.dp),
                                         color = cs.primaryContainer, contentColor = cs.onPrimaryContainer) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
