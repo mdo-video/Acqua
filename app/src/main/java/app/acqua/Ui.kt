@@ -321,7 +321,7 @@ fun Today(m: Model, a: MainActivity) {
             shape = RoundedCornerShape(16.dp)) {
             Icon(Icons.Default.Add, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Altra quantità o bevanda")
+            Text("Registra qualsiasi bevanda")
         }
         ContextCard(m, currentTime)
         HydrationCoachCard(m, currentTime)
@@ -353,7 +353,7 @@ fun Today(m: Model, a: MainActivity) {
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
             ) {
                 Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Aggiunti ${last.ml} ml" + (if (last.kind != 0) " (${last.drink.label.lowercase()})" else ""), Modifier.weight(1f))
+                    Text("Aggiunti ${last.ml} ml" + (if (last.kind != 0 || last.productName != null) " (${last.label})" else ""), Modifier.weight(1f))
                     TextButton(onClick = { a.remove(last) }) { Text("Annulla") }
                 }
             }
@@ -405,7 +405,7 @@ fun Today(m: Model, a: MainActivity) {
                 ) {
                     Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                         Text("${e.ml} ml", fontWeight = FontWeight.SemiBold)
-                        Text(e.drink.label, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text(e.label, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(hm.format(Date(e.ts)), color = cs.onSurfaceVariant)
                     IconButton(onClick = { a.remove(e) }) { Icon(Icons.Default.Delete, contentDescription = "Elimina") }
@@ -415,14 +415,14 @@ fun Today(m: Model, a: MainActivity) {
         editing?.let { e ->
             EntryDialog(
                 initial = e, dayStart = s, onDismiss = { editing = null },
-                onSave = { ml, ts, k -> a.edit(e, ml, ts, k); editing = null },
+                onSave = { ml, ts, k, name -> a.edit(e, ml, ts, k, name); editing = null },
                 onDelete = { a.remove(e); editing = null }
             )
         }
         if (adding) {
             EntryDialog(
                 initial = null, dayStart = s, onDismiss = { adding = false },
-                onSave = { ml, ts, k -> a.add(ml, ts, k); adding = false }
+                onSave = { ml, ts, k, name -> a.add(ml, ts, k, name); adding = false }
             )
         }
     }
@@ -474,7 +474,7 @@ fun EntryDialog(
     initial: Entry?,
     dayStart: Long,
     onDismiss: () -> Unit,
-    onSave: (Int, Long, Int) -> Unit,
+    onSave: (Int, Long, Int, String?) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val day = if (initial != null) startOfDay(initial.ts) else dayStart
@@ -485,12 +485,26 @@ fun EntryDialog(
     var mi by remember { mutableStateOf(cal.get(Calendar.MINUTE)) }
     var ml by remember { mutableStateOf((initial?.ml ?: 250).toString()) }
     var kind by remember { mutableStateOf(initial?.kind ?: 0) }
+    var product by remember { mutableStateOf(initial?.productName.orEmpty()) }
     val v = ml.toIntOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Aggiungi bevuta" else "Modifica bevuta") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = product, onValueChange = { value ->
+                        product = value.take(100)
+                        kind = if (product.isBlank()) 0 else DrinkCatalog.find(product)?.kind ?: DrinkCatalog.UNKNOWN
+                    },
+                    label = { Text("Nome bevanda o marca (facoltativo)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (product.isNotBlank()) {
+                    DrinkCatalog.search(product).forEach { p ->
+                        if (!p.name.equals(product, true)) TextButton(onClick = { product = p.name; kind = p.kind }) { Text(p.name) }
+                    }
+                }
                 OutlinedTextField(
                     value = ml, onValueChange = { ml = it.filter(Char::isDigit).take(4) },
                     label = { Text("Quantità (ml)") }, singleLine = true,
@@ -504,7 +518,7 @@ fun EntryDialog(
                 }
                 if (kind != 0) {
                     Text(
-                        if (kind == 4) "Registrato nello storico, escluso dall’obiettivo analcolico." else "Il volume registrato conta per intero. Non significa acqua pura o assorbita.",
+                        if (kind == 4 || kind == DrinkCatalog.UNKNOWN) "Registrato nello storico, escluso dall’obiettivo analcolico finché non classificato come tale." else "Il volume registrato conta per intero. Non significa acqua pura o assorbita.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -522,7 +536,7 @@ fun EntryDialog(
                         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                     }.timeInMillis
                     // Non si registra nel futuro
-                    onSave(v ?: 0, minOf(t, System.currentTimeMillis()), kind)
+                    onSave(v ?: 0, minOf(t, System.currentTimeMillis()), kind, DrinkCatalog.cleanName(product))
                 }
             ) { Text("Salva") }
         },
@@ -614,7 +628,7 @@ fun History(m: Model, a: MainActivity) {
                     } else {
                         dayEntries.forEach { e ->
                             Text(
-                                "${hm.format(Date(e.ts))}  ·  ${e.ml} ml" + (if (e.kind != 0) " · ${e.drink.label}" else ""),
+                                "${hm.format(Date(e.ts))}  ·  ${e.ml} ml" + (if (e.kind != 0 || e.productName != null) " · ${e.label}" else ""),
                                 Modifier.fillMaxWidth().clickable { editing = e }.padding(vertical = 6.dp),
                                 color = cs.onSurfaceVariant
                             )
@@ -626,14 +640,14 @@ fun History(m: Model, a: MainActivity) {
             editing?.let { e ->
                 EntryDialog(
                     initial = e, dayStart = startOfDay(d.time), onDismiss = { editing = null },
-                    onSave = { ml, ts, k -> a.edit(e, ml, ts, k); editing = null },
+                    onSave = { ml, ts, k, name -> a.edit(e, ml, ts, k, name); editing = null },
                     onDelete = { a.remove(e); editing = null }
                 )
             }
             if (adding) {
                 EntryDialog(
                     initial = null, dayStart = startOfDay(d.time), onDismiss = { adding = false },
-                    onSave = { ml, ts, k -> a.add(ml, ts, k); adding = false }
+                    onSave = { ml, ts, k, name -> a.add(ml, ts, k, name); adding = false }
                 )
             }
         }
@@ -1099,9 +1113,9 @@ fun Assistant(m: Model, a: MainActivity) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${pml.ml} ml · ${DRINKS[pml.kind].label}", Modifier.weight(1f))
+                        Text("${pml.ml} ml · ${pml.productName ?: DRINKS[pml.kind].label}", Modifier.weight(1f))
                         Button(
-                            onClick = { a.add(pml.ml, kind = pml.kind); m.proposal = null; m.addMsg(false, "Registrati ${pml.ml} ml di ${DRINKS[pml.kind].label.lowercase()}.") },
+                            onClick = { a.add(pml.ml, kind = pml.kind, productName = pml.productName); m.proposal = null; m.addMsg(false, "Registrati ${pml.ml} ml di ${pml.productName ?: DRINKS[pml.kind].label}.") },
                             contentPadding = PaddingValues(horizontal = 14.dp)
                         ) { Text("Registra") }
                         TextButton(onClick = { m.proposal = null }) { Text("Ignora") }

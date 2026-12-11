@@ -135,12 +135,17 @@ object Report {
         return f
     }
 
+    private fun csvText(value: String): String {
+        val safe = if (value.firstOrNull() in listOf('=', '+', '-', '@')) "'" + value else value
+        return "\"" + safe.replace("\"", "\"\"") + "\""
+    }
+
     fun csvEntries(ctx: Context, m: Model, per: Period): File {
         val end = Calendar.getInstance().apply { timeInMillis = per.to; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
         val df = SimpleDateFormat("dd/MM/yyyy;HH:mm:ss", loc)
-        val sb = StringBuilder("\uFEFFData;Ora;Bevanda;Volume ml;Volume analcolico ml\r\n")
+        val sb = StringBuilder("\uFEFFData;Ora;Bevanda;Categoria;Volume ml;Volume analcolico ml\r\n")
         m.entries.filter { it.ts >= per.from && it.ts < end }.sortedBy { it.ts }.forEach { e ->
-            sb.append(df.format(Date(e.ts))).append(';').append(e.drink.label).append(';').append(e.ml).append(';').append(e.eff).append("\r\n")
+            sb.append(df.format(Date(e.ts))).append(';').append(csvText(e.label)).append(';').append(csvText(e.drink.label)).append(';').append(e.ml).append(';').append(e.eff).append("\r\n")
         }
         return File(ctx.cacheDir, "Acqua-bevute.csv").apply { writeText(sb.toString()) }
     }

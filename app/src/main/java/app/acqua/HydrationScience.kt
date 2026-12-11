@@ -8,7 +8,7 @@ object HydrationScience {
     const val DEFAULT_GOAL = 1750
     val referenceGoals = listOf(1500, 1750, 2000)
     fun countedMl(volume: Int, kind: Int): Int =
-        if (kind in 0..3) volume.coerceAtLeast(0) else 0
+        if (kind in 0..3 || kind in 5..11) volume.coerceAtLeast(0) else 0
 }
 
 object HabitForecast {

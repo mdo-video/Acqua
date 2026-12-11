@@ -19,14 +19,23 @@ val DRINKS = listOf(
     Drink("te", "Tè o tisana", 1.0),
     Drink("caffe", "Caffè", 1.0),
     Drink("succo", "Succo", 1.0),
-    Drink("alcol", "Alcol", 0.0)
+    Drink("alcol", "Alcol", 0.0),
+    Drink("bibita", "Bibite", 1.0),
+    Drink("zero", "Bibite zero", 1.0),
+    Drink("latte", "Latte e bevande vegetali", 1.0),
+    Drink("energy", "Energy drink", 1.0),
+    Drink("sport", "Bevande sportive", 1.0),
+    Drink("brodo", "Brodo e zuppe", 1.0),
+    Drink("altro", "Altre bevande analcoliche", 1.0),
+    Drink("sconosciuto", "Da classificare", 0.0)
 )
 
 fun drinkIndex(key: String?): Int =
-    DRINKS.indexOfFirst { it.key.equals(key?.trim(), true) }.let { if (it < 0) 0 else it }
+    DRINKS.indexOfFirst { it.key.equals(key?.trim(), true) }.let { if (it < 0) DrinkCatalog.UNKNOWN else it }
 
-data class Entry(val ts: Long, val ml: Int, val kind: Int = 0) {
-    val drink: Drink get() = DRINKS.getOrElse(kind) { DRINKS[0] }
+data class Entry(val ts: Long, val ml: Int, val kind: Int = 0, val productName: String? = null) {
+    val label: String get() = productName ?: drink.label
+    val drink: Drink get() = DRINKS.getOrElse(kind) { DRINKS[DrinkCatalog.UNKNOWN] }
 
     // Volume di bevande analcoliche registrato, non acqua assorbita.
     val eff: Int get() = HydrationScience.countedMl(ml, kind)
@@ -43,17 +52,18 @@ fun entriesToJson(l: List<Entry>): JSONArray {
     l.forEach {
         val o = JSONObject().put("t", it.ts).put("m", it.ml)
         if (it.kind != 0) o.put("k", it.kind)
+        it.productName?.let { name -> o.put("n", name) }
         a.put(o)
     }
     return a
 }
 
 fun entriesFromJson(a: JSONArray): List<Entry> =
-    (0 until a.length()).map { val o = a.getJSONObject(it); Entry(o.getLong("t"), o.getInt("m"), o.optInt("k", 0)) }
+    (0 until a.length()).map { val o = a.getJSONObject(it); Entry(o.getLong("t"), o.getInt("m"), o.optInt("k", 0), DrinkCatalog.cleanName(o.optString("n"))) }
 
 fun longsFromJson(a: JSONArray): Set<Long> = (0 until a.length()).map { a.getLong(it) }.toSet()
 
-fun mergeEntries(a: List<Entry>, b: List<Entry>): List<Entry> = (a + b).distinctBy { it.ts }.sortedBy { it.ts }
+fun mergeEntries(a: List<Entry>, b: List<Entry>): List<Entry> = (a + b).groupBy { it.ts }.values.map { group -> group.firstOrNull { it.productName != null } ?: group.first() }.sortedBy { it.ts }
 
 data class Conv(val id: Long, val title: String, val ts: Long, val msgs: List<Pair<Boolean, String>>)
 
@@ -134,7 +144,7 @@ class Model private constructor(c: Context) {
     private val ps = ctx.getSharedPreferences("acqua_key", Context.MODE_PRIVATE)
     // Le bevute stanno in un database Room; qui sopra restano solo le impostazioni
     private val db = Room.databaseBuilder(ctx, AcquaDb::class.java, "acqua.db")
-        .addMigrations(AcquaDb.MIGRATION_1_2).allowMainThreadQueries().build()
+        .addMigrations(AcquaDb.MIGRATION_1_2, AcquaDb.MIGRATION_2_3).allowMainThreadQueries().build()
     private val dao = db.entries()
     private var goalHist: List<Pair<Long, Int>> = try {
         goalHistFromJson(JSONArray(p.getString("gh", "[]")))
@@ -201,7 +211,7 @@ class Model private constructor(c: Context) {
         snoozeUntil = until
         p.edit().putLong("snooze_until", until).apply()
     }
-    data class Proposal(val ml: Int, val kind: Int)
+    data class Proposal(val ml: Int, val kind: Int, val productName: String? = null)
     var proposal by mutableStateOf<Proposal?>(null)
     var pendingActions by mutableStateOf<List<JSONObject>>(emptyList())
     var delConvs by mutableStateOf(loadLongSet("dconvs"))
@@ -238,13 +248,13 @@ class Model private constructor(c: Context) {
         val legacy = p.getString("entries", null)
         if (legacy != null) {
             try {
-                dao.insertAll(entriesFromJson(JSONArray(legacy)).filter { it.ts !in deleted && it.ml in 1..5000 && it.kind in DRINKS.indices }.map { EntryRow(it.ts, it.ml, it.kind) })
+                dao.insertAll(entriesFromJson(JSONArray(legacy)).filter { it.ts !in deleted && it.ml in 1..5000 && it.kind in DRINKS.indices }.map { EntryRow(it.ts, it.ml, it.kind, it.productName) })
                 p.edit().remove("entries").apply()
             } catch (e: Exception) {
                 // in caso di JSON rovinato si riprova al prossimo avvio
             }
         }
-        return dao.all().filter { it.ts !in deleted }.map { Entry(it.ts, it.ml, it.kind) }
+        return dao.all().filter { it.ts !in deleted }.map { Entry(it.ts, it.ml, it.kind, it.productName) }
     }
 
     private fun loadDeleted(): Set<Long> {
@@ -270,7 +280,7 @@ class Model private constructor(c: Context) {
             (allDeleted - deleted).chunked(500).forEach { dao.markDeleted(it.map { ts -> DeletedEntryRow(ts) }) }
             old.filter { it.ts !in newTs }.map { it.ts }.chunked(500).forEach { dao.deleteAll(it) }
             val changed = validNew.filter { it !in oldSet }
-            if (changed.isNotEmpty()) dao.insertAll(changed.map { EntryRow(it.ts, it.ml, it.kind) })
+            if (changed.isNotEmpty()) dao.insertAll(changed.map { EntryRow(it.ts, it.ml, it.kind, it.productName) })
         }
         if (deleted != allDeleted) deleted = allDeleted
         if (old != validNew) {
@@ -374,13 +384,13 @@ class Model private constructor(c: Context) {
         goalHist = (remote + goalHist).filter { it.second in 1000..6000 }.associate { it.first to it.second }.toList().sortedBy { it.first }
     }
 
-    @Synchronized fun editEntry(old: Entry, ml: Int, ts: Long, kind: Int) {
+    @Synchronized fun editEntry(old: Entry, ml: Int, ts: Long, kind: Int, productName: String? = old.productName) {
         require(ml in 1..5000 && kind in DRINKS.indices && ts in 1..System.currentTimeMillis())
         if (old !in entries) return
         var t = ts
         val used = entries.map { it.ts }.toHashSet() + deleted
         while (t in used) t++
-        replaceEntries(entries - old + Entry(t, ml, kind), setOf(old.ts))
+        replaceEntries(entries - old + Entry(t, ml, kind, DrinkCatalog.cleanName(productName)), setOf(old.ts))
         save()
     }
 
@@ -411,14 +421,14 @@ class Model private constructor(c: Context) {
         WaterWidget.refresh(ctx)
     }
 
-    @Synchronized fun addEntry(ml: Int, ts: Long = System.currentTimeMillis(), kind: Int = 0): Entry {
+    @Synchronized fun addEntry(ml: Int, ts: Long = System.currentTimeMillis(), kind: Int = 0, productName: String? = null): Entry {
         require(ml in 1..5000 && kind in DRINKS.indices)
         require(ts in 1..System.currentTimeMillis())
         // Il timestamp identifica la bevuta (sync, eliminazioni): deve essere unico
         var t = ts
         val used = entries.map { it.ts }.toHashSet() + deleted
         while (t in used) t++
-        val e = Entry(t, ml, kind)
+        val e = Entry(t, ml, kind, DrinkCatalog.cleanName(productName))
         replaceEntries(entries + e)
         save()
         return e

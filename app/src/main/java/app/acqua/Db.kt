@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 // Una riga per bevuta: il timestamp è l'identificativo, come nella sync
 @Entity(tableName = "entries")
-data class EntryRow(@PrimaryKey val ts: Long, val ml: Int, val kind: Int)
+data class EntryRow(@PrimaryKey val ts: Long, val ml: Int, val kind: Int, val productName: String? = null)
 
 @Entity(tableName = "deleted_entries")
 data class DeletedEntryRow(@PrimaryKey val ts: Long)
@@ -36,11 +36,16 @@ interface EntryDao {
     fun markDeleted(rows: List<DeletedEntryRow>)
 }
 
-@Database(entities = [EntryRow::class, DeletedEntryRow::class], version = 2, exportSchema = false)
+@Database(entities = [EntryRow::class, DeletedEntryRow::class], version = 3, exportSchema = false)
 abstract class AcquaDb : RoomDatabase() {
     abstract fun entries(): EntryDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE entries ADD COLUMN productName TEXT")
+            }
+        }
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS deleted_entries (ts INTEGER NOT NULL PRIMARY KEY)")

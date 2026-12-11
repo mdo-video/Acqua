@@ -44,7 +44,7 @@ object Sync {
             r.optJSONArray("dc")?.let { dc = dc + longsFromJson(it) }
             r.optJSONArray("gh")?.let { goals = goalHistFromJson(it) + goals }
         }
-        e = e.distinctBy { it.ts }.filter { it.ts !in d && it.ml in 1..5000 && it.kind in DRINKS.indices && it.ts > 0 }.sortedBy { it.ts }
+        e = mergeEntries(e, emptyList()).filter { it.ts !in d && it.ml in 1..5000 && it.kind in DRINKS.indices && it.ts > 0 }.sortedBy { it.ts }
         val byId = HashMap<Long, Conv>()
         cs.forEach { c ->
             if (c.id !in dc) {
