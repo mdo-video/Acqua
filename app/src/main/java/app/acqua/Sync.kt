@@ -27,33 +27,34 @@ object Sync {
             }
             page = result.optString("nextPageToken", "")
         } while (page.isNotEmpty())
-        var e = local.entries
-        var d = local.deleted
-        var cs = local.convs
-        var dc = local.delConvs
-        var goals = local.goals
+        val allEntries = local.entries.toMutableList()
+        val d = local.deleted.toMutableSet()
+        val allConvs = local.convs.toMutableList()
+        val dc = local.delConvs.toMutableSet()
+        // Local goals win on equal dates, as in the previous merge.
+        val remoteGoals = mutableListOf<Pair<Long, Int>>()
         val own = ids.firstOrNull { it.second == ownName }
         var ownContent: String? = null
         for ((id, _) in ids) {
             val raw = http("GET", "$B/drive/v3/files/$id?alt=media", token, null)
             if (id == own?.first) ownContent = raw
             val r = JSONObject(raw)
-            e = e + entriesFromJson(r.getJSONArray("e"))
-            d = d + longsFromJson(r.getJSONArray("d"))
-            r.optJSONArray("c")?.let { cs = cs + convsFromJson(it) }
-            r.optJSONArray("dc")?.let { dc = dc + longsFromJson(it) }
-            r.optJSONArray("gh")?.let { goals = goalHistFromJson(it) + goals }
+            allEntries.addAll(entriesFromJson(r.getJSONArray("e")))
+            d.addAll(longsFromJson(r.getJSONArray("d")))
+            r.optJSONArray("c")?.let { allConvs.addAll(convsFromJson(it)) }
+            r.optJSONArray("dc")?.let { dc.addAll(longsFromJson(it)) }
+            r.optJSONArray("gh")?.let { remoteGoals.addAll(0, goalHistFromJson(it)) }
         }
-        e = mergeEntries(e, emptyList()).filter { it.ts !in d && it.ml in 1..5000 && it.kind in DRINKS.indices && it.ts > 0 }.sortedBy { it.ts }
+        val e = mergeEntries(allEntries, emptyList()).filter { it.ts !in d && it.ml in 1..5000 && it.kind in DRINKS.indices && it.ts > 0 }
         val byId = HashMap<Long, Conv>()
-        cs.forEach { c ->
+        allConvs.forEach { c ->
             if (c.id !in dc) {
                 val o = byId[c.id]
                 if (o == null || c.ts > o.ts) byId[c.id] = c
             }
         }
-        cs = byId.values.sortedByDescending { it.ts }.take(50)
-        goals = goals.filter { it.second in 1000..6000 }.associate { it.first to it.second }.toList().sortedBy { it.first }
+        val cs = byId.values.sortedByDescending { it.ts }.take(50)
+        val goals = (remoteGoals + local.goals).filter { it.second in 1000..6000 }.associate { it.first to it.second }.toList().sortedBy { it.first }
         val content = JSONObject().put("e", entriesToJson(e)).put("d", JSONArray(d.sorted()))
             .put("c", convsToJson(cs)).put("dc", JSONArray(dc.sorted())).put("gh", goalHistToJson(goals)).toString()
         // Each installation writes only its own snapshot. Never delete or overwrite another device’s file.
@@ -86,7 +87,7 @@ object Sync {
         if (body != null) {
             c.doOutput = true
             c.setRequestProperty("Content-Type", ct)
-            c.outputStream.use { it.write(body.toByteArray()) }
+            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         }
         val code = c.responseCode
         val stream = if (code < 400) c.inputStream else c.errorStream

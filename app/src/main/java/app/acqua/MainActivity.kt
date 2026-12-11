@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (::model.isInitialized && model.linked) startSync(allowPrompt = false)
+        if (::model.isInitialized && model.linked && !vm.syncing && vm.shouldSyncOnResume()) startSync(allowPrompt = false)
         if (::model.isInitialized && model.weatherOn) vm.refreshWeather()
     }
 
@@ -163,13 +163,14 @@ class MainActivity : ComponentActivity() {
         Identity.getAuthorizationClient(this).authorize(req)
             .addOnSuccessListener { res ->
                 if (res.hasResolution()) {
-                    if (!allowPrompt) { vm.syncing = false; model.syncStatus = "Ricollega Google Drive nelle impostazioni"; return@addOnSuccessListener }
+                    if (!allowPrompt) { vm.syncing = false; vm.again = false; model.syncStatus = "Ricollega Google Drive nelle impostazioni"; return@addOnSuccessListener }
                     authLauncher.launch(IntentSenderRequest.Builder(res.pendingIntent!!.intentSender).build())
                 } else vm.sync(res.accessToken ?: "")
             }
             .addOnFailureListener {
                 vm.syncing = false
-                model.syncStatus = "Sync non disponibile: ${it.message}"
+                vm.again = false
+                model.syncStatus = "Google Drive non disponibile. Riprova."
             }
     }
 

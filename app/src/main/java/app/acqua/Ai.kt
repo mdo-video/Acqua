@@ -28,35 +28,37 @@ object Ai {
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
             .toString()
         val codes = mutableListOf<Int>()
-        val errs = mutableListOf<String>()
-        // Il modello scelto dall'utente va provato per primo; gli altri sono solo di riserva
         val models = listOf(model.trim(), "gemini-flash-latest", "gemini-flash-lite-latest")
             .filter { it.isNotEmpty() }.distinct()
-        for (md in models) {
-            for (attempt in 0..1) {
-                try {
-                    return parse(call("https://generativelanguage.googleapis.com/v1beta/models/$md:generateContent", key, body))
-                } catch (e: ApiErr) {
-                    codes += e.code
-                    errs += md + ": " + e.message
-                    if (e.code == 401 || e.code == 403) throw Exception("Chiave API non valida o non autorizzata.")
-                    if (e.code == 503 && attempt == 0) { Thread.sleep(1500); continue }
-                    break
-                } catch (e: java.io.IOException) {
-                    codes += 0
-                    errs += md + ": " + (e.message ?: "errore di rete")
-                    break
-                } catch (e: Exception) {
-                    codes += CODE_BAD_RESPONSE
-                    errs += md + ": " + (e.message ?: "risposta non valida")
-                    break
+        var attempts = 0
+        var modelIndex = 0
+        var repeated = false
+        while (modelIndex < models.size && attempts < AiRetryRules.MAX_ATTEMPTS) {
+            val md = models[modelIndex]
+            attempts++
+            try {
+                return parse(call("https://generativelanguage.googleapis.com/v1beta/models/$md:generateContent", key, body))
+            } catch (e: ApiErr) {
+                codes += e.code
+                when (AiRetryRules.decision(e.code, attempts, repeated)) {
+                    AiRetryRules.Decision.STOP -> break
+                    AiRetryRules.Decision.RETRY_SAME -> { repeated = true; Thread.sleep(1500) }
+                    AiRetryRules.Decision.NEXT_MODEL -> { modelIndex++; repeated = false }
                 }
+            } catch (e: java.io.IOException) {
+                codes += 0
+                break
+            } catch (e: Exception) {
+                codes += CODE_BAD_RESPONSE
+                break
             }
         }
         throw Exception(
             when {
                 codes.isNotEmpty() && codes.all { it == 429 } -> "Quota Gemini esaurita. Riprova più tardi o usa un'altra chiave."
-                codes.any { it == 400 || it == 403 } -> "Chiave API non valida o non autorizzata."
+                codes.any { it == 401 || it == 403 } -> "Chiave API non valida o non autorizzata."
+                codes.any { it == 400 } -> "Gemini ha rifiutato la richiesta. Controlla il modello o modifica il messaggio."
+                codes.all { it == 404 } && codes.isNotEmpty() -> "Modello Gemini non disponibile. Controlla le impostazioni."
                 codes.any { it == 503 || it == 0 } && codes.none { it == 429 } -> "Gemini non è raggiungibile o è sovraccarico. Riprova tra poco."
                 codes.isNotEmpty() && codes.all { it == CODE_BAD_RESPONSE } -> "Gemini ha dato una risposta vuota o bloccata. Prova a riformulare."
                 else -> "Gemini non disponibile ora (quota o sovraccarico). Riprova tra poco."

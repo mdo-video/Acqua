@@ -5,8 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -21,12 +21,24 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
     var syncing = false
     var again = false
 
-    private val _resync = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val resync: SharedFlow<Unit> = _resync
+    private val _resync = Channel<Unit>(Channel.CONFLATED)
+    val resync = _resync.receiveAsFlow()
+    private var lastSyncSuccess = 0L
+
+    fun shouldSyncOnResume(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        return lastSyncSuccess == 0L || now - lastSyncSuccess >= 60_000L
+    }
 
     fun sync(token: String) {
         val m = model
-        m.syncStatus = "Sincronizzo..."
+        if (token.isBlank()) {
+            syncing = false
+            again = false
+            m.syncStatus = "Autorizzazione Google mancante. Ricollega l’account."
+            return
+        }
+        m.syncStatus = "Sincronizzazione in corso…"
         val data = SyncData(m.entries, m.deleted, m.convs, m.delConvs, m.goalHistory())
         val deviceId = m.syncDeviceId
         viewModelScope.launch {
@@ -42,16 +54,19 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
                 m.applyGoalHistory(r.goals)
                 m.linked = true
                 if (!wasLinked || oldEntries != m.entries || oldDeleted != m.deleted || oldGoals != m.goalHistory()) m.save()
+                lastSyncSuccess = android.os.SystemClock.elapsedRealtime()
                 m.syncStatus = "Sincronizzato"
                 syncing = false
                 if (again || changedDuringSync) {
                     again = false
-                    _resync.tryEmit(Unit)
+                    _resync.trySend(Unit)
                 }
             } catch (e: CancellationException) {
+                syncing = false
+                again = false
                 throw e
             } catch (e: Exception) {
-                m.syncStatus = "Errore sync: ${e.message}"
+                m.syncStatus = "Sincronizzazione non riuscita: ${e.message ?: "riprova"}"
                 syncing = false
                 again = false
             }

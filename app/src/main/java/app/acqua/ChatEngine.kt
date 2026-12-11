@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -91,6 +93,7 @@ data class ChatState(
 /** Application-process scope: does not retain Activity or screen. */
 object ChatEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val networkSlots = Semaphore(2)
     var activeRequests = 0
         private set
     fun request(c: Context, m: Model, id: Long, sys: String, raw: String, history: List<Pair<Boolean, String>>) {
@@ -108,7 +111,9 @@ object ChatEngine {
         runCatching { ContextCompat.startForegroundService(context, Intent(context, ChatKeepAliveService::class.java)) }
         scope.launch {
             try {
-                val r = withContext(Dispatchers.IO) {
+                val r = networkSlots.withPermit {
+                    if (id in m.delConvs) return@withPermit null
+                    withContext(Dispatchers.IO) {
                     var image: String? = null
                     var userText: String? = null
                     ChatPhotos.id(raw)?.let { photoId ->
@@ -121,7 +126,8 @@ object ChatEngine {
                         } finally { photo.recycle() }
                     }
                     Ai.ask(key, sys, history, image, userText, aiModel)
-                }
+                    }
+                } ?: return@launch
                 if (id in m.delConvs) return@launch
                 val acts = r.optJSONArray("actions") ?: JSONArray()
                 val notes = mutableListOf<String>()

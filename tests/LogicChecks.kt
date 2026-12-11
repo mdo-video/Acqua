@@ -139,5 +139,12 @@ fun main() {
     verify("insights complete trend", AnalyticsRules.completeTrend(loggedPeriod,previousPeriod) == 25)
     verify("insights incomplete trend suppressed", AnalyticsRules.completeTrend(loggedPeriod,AnalyticsRules.summary(List(6) { AnalyticsRules.Day(800,1) } + AnalyticsRules.Day(0,0))) == null)
     verify("analytics hourly bins", AnalyticsRules.band(0)==0 && AnalyticsRules.band(23)==7 && AnalyticsRules.band(3)==1)
+    verify("AI quota fallback", AiRetryRules.decision(429,1,false) == AiRetryRules.Decision.NEXT_MODEL)
+    verify("AI overload single retry", AiRetryRules.decision(503,1,false) == AiRetryRules.Decision.RETRY_SAME)
+    verify("AI repeated overload switches", AiRetryRules.decision(503,2,true) == AiRetryRules.Decision.NEXT_MODEL)
+    verify("AI max attempts", AiRetryRules.decision(429,3,false) == AiRetryRules.Decision.STOP)
+    verify("AI unauthorized stops", AiRetryRules.decision(403,1,false) == AiRetryRules.Decision.STOP)
+    verify("AI bad request stops", AiRetryRules.decision(400,1,false) == AiRetryRules.Decision.STOP)
+    verify("AI transport error stops", AiRetryRules.decision(0,1,false) == AiRetryRules.Decision.STOP)
     println("$count checks passed")
 }

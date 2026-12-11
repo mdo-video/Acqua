@@ -63,7 +63,17 @@ fun entriesFromJson(a: JSONArray): List<Entry> =
 
 fun longsFromJson(a: JSONArray): Set<Long> = (0 until a.length()).map { a.getLong(it) }.toSet()
 
-fun mergeEntries(a: List<Entry>, b: List<Entry>): List<Entry> = (a + b).groupBy { it.ts }.values.map { group -> group.firstOrNull { it.productName != null } ?: group.first() }.sortedBy { it.ts }
+fun mergeEntries(a: List<Entry>, b: List<Entry>): List<Entry> {
+    val byTimestamp = HashMap<Long, Entry>()
+    fun merge(rows: List<Entry>) {
+        rows.forEach { row ->
+            val old = byTimestamp[row.ts]
+            if (old == null || (old.productName == null && row.productName != null)) byTimestamp[row.ts] = row
+        }
+    }
+    merge(a); merge(b)
+    return byTimestamp.values.sortedBy { it.ts }
+}
 
 data class Conv(val id: Long, val title: String, val ts: Long, val msgs: List<Pair<Boolean, String>>)
 
@@ -286,14 +296,17 @@ class Model private constructor(c: Context) {
     }
 
     private fun loadDeleted(): Set<Long> {
-        val all = dao.deleted().toSet() + loadLongSet("deleted")
-        db.runInTransaction {
-            all.chunked(500).forEach { batch ->
+        val stored = dao.deleted().toSet()
+        val legacy = loadLongSet("deleted")
+        val missing = legacy - stored
+        // Previously stored tombstones and row deletion are already atomic.
+        if (missing.isNotEmpty()) db.runInTransaction {
+            missing.chunked(500).forEach { batch ->
                 dao.markDeleted(batch.map { DeletedEntryRow(it) })
                 dao.deleteAll(batch)
             }
         }
-        return all
+        return stored + legacy
     }
 
     // Unico punto in cui cambia l'elenco: aggiorna lo stato e scrive su Room solo le differenze
@@ -475,7 +488,7 @@ class Model private constructor(c: Context) {
     }
 
     // Inizio del primo giorno con almeno una bevuta (0 se non ce ne sono)
-    fun firstDay(): Long = entries.minOfOrNull { it.ts }?.let { startOfDay(it) } ?: 0L
+    fun firstDay(): Long = entries.firstOrNull()?.let { startOfDay(it.ts) } ?: 0L
 
     /** AI text fields should not rewrite unrelated settings or refresh widgets. */
     fun saveAiSettings() {
@@ -532,6 +545,7 @@ class Model private constructor(c: Context) {
     fun todayMl(): Int {
         val now = System.currentTimeMillis()
         val s = startOfDay(now)
-        return entries.asSequence().filter { it.ts in s..now }.sumOf { it.eff }
+        // Entries are always sorted by timestamp; only visit today's suffix.
+        return entries.asReversed().asSequence().takeWhile { it.ts >= s }.filter { it.ts <= now }.sumOf { it.eff }
     }
 }

@@ -2,6 +2,20 @@ package app.acqua
 
 import java.util.Locale
 
+/** Bound retry attempts and avoid replaying a request after a network failure. */
+object AiRetryRules {
+    enum class Decision { STOP, RETRY_SAME, NEXT_MODEL }
+    const val MAX_ATTEMPTS = 3
+    fun decision(code: Int, attempts: Int, repeated: Boolean): Decision {
+        if (attempts >= MAX_ATTEMPTS) return Decision.STOP
+        return when (code) {
+            503 -> if (!repeated) Decision.RETRY_SAME else Decision.NEXT_MODEL
+            404, 429, 500, 502, 504 -> Decision.NEXT_MODEL
+            else -> Decision.STOP
+        }
+    }
+}
+
 object AssistantPolicy {
     private fun normalized(s: String) = s.lowercase(Locale.ITALY).trim().replace('’', '\'')
     fun isIntakeQuestion(s: String): Boolean {
