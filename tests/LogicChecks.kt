@@ -132,6 +132,12 @@ fun main() {
     verify("analytics comparison equal periods", AnalyticsRules.change(loggedPeriod,previousPeriod) == 25)
     verify("analytics no data comparison", AnalyticsRules.change(loggedPeriod,emptyPeriod) == null)
     verify("analytics unequal periods", AnalyticsRules.change(loggedPeriod,AnalyticsRules.summary(listOf(AnalyticsRules.Day(500,1)))) == null)
+    val exampleRhythm = AnalyticsRules.rhythm(listOf(0,0,450,1400,850,850,1550,1850))
+    verify("insights screenshot evening share", exampleRhythm == AnalyticsRules.Rhythm(3,49,3400))
+    verify("insights no invented rhythm", AnalyticsRules.rhythm(List(8) { 0 }) == null)
+    verify("insights malformed bins", AnalyticsRules.rhythm(listOf(1,2)) == null)
+    verify("insights complete trend", AnalyticsRules.completeTrend(loggedPeriod,previousPeriod) == 25)
+    verify("insights incomplete trend suppressed", AnalyticsRules.completeTrend(loggedPeriod,AnalyticsRules.summary(List(6) { AnalyticsRules.Day(800,1) } + AnalyticsRules.Day(0,0))) == null)
     verify("analytics hourly bins", AnalyticsRules.band(0)==0 && AnalyticsRules.band(23)==7 && AnalyticsRules.band(3)==1)
     println("$count checks passed")
 }

@@ -19,5 +19,19 @@ object AnalyticsRules {
     fun change(current: Summary, previous: Summary): Int? =
         if (current.days != previous.days || previous.dailyMean <= 0 || current.recordedDays == 0 || previous.recordedDays == 0) null
         else ((current.dailyMean - previous.dailyMean).toLong() * 100 / previous.dailyMean).toInt()
+    data class Rhythm(val block: Int, val share: Int, val volume: Int)
+    /** Four six-hour windows: 00–06, 06–12, 12–18, 18–24. */
+    fun rhythm(bins: List<Int>): Rhythm? {
+        if (bins.size != 8 || bins.any { it < 0 } || bins.all { it == 0 }) return null
+        val blocks = bins.chunked(2).map { it.sum() }
+        val index = blocks.indices.maxByOrNull { blocks[it] } ?: return null
+        return Rhythm(index, percentShares(blocks)[index], blocks[index])
+    }
+
+    /** Avoid interpreting a trend when days have missing logs in either period. */
+    fun completeTrend(current: Summary, previous: Summary): Int? =
+        if (current.days <= 0 || current.recordedDays != current.days || previous.recordedDays != previous.days)
+            null else change(current, previous)
+
     fun band(hour: Int): Int = hour.coerceIn(0,23) / 3
 }

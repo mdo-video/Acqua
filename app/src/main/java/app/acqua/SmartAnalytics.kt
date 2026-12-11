@@ -12,10 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -101,7 +97,7 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
     }
     val current = summary(0)
     val previous = summary(range)
-    val delta = AnalyticsRules.change(current, previous)
+    val delta = AnalyticsRules.completeTrend(current, previous)
     Sect("Confronto · $range giorni completi") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
@@ -115,7 +111,7 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
                 Text("${previous.recordedDays}/$range con registrazioni", style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text(delta?.let { "Variazione del volume medio registrato: ${if(it>0) "+" else ""}$it%" } ?: "Dati insufficienti per il confronto percentuale.")
+        Text(delta?.let { "Variazione della media registrata: ${if(it>0) "+" else ""}$it%" } ?: "Confronto percentuale non disponibile: mancano registrazioni complete nei due periodi o una base di confronto.")
         Text("Oggi è escluso dal confronto. I giorni senza dati valgono zero nella media del diario.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     Spacer(Modifier.height(16.dp))
@@ -127,7 +123,7 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
         Row(Modifier.fillMaxWidth().height(116.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
             bins.forEachIndexed { index, ml ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.fillMaxWidth(0.7f).height((90f*ml/max).dp + 2.dp).clip(RoundedCornerShape(4.dp)).background(cs.primary.copy(alpha=0.7f)))
+                    Box(Modifier.fillMaxWidth(0.7f).height((90f*ml/max).dp).clip(RoundedCornerShape(4.dp)).background(cs.primary.copy(alpha=0.7f)))
                     Text("%02d".format(index*3), style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -135,27 +131,58 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
         Text("Bevande analcoliche per fasce di tre ore. Oggi escluso.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
     Spacer(Modifier.height(16.dp))
-    var aiText by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    Sect("Riepilogo intelligente") {
-        Text("Analisi facoltativa dei dati aggregati, senza inviare singoli orari o dati Health Connect.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        Button(enabled = !busy && m.aiKey.isNotBlank() && current.recordedDays >= 3, onClick = {
-            busy = true; aiText = ""
-            val key = m.aiKey; val model = m.aiModel
-            val summary = "Giorni: $range; giorni registrati: ${current.recordedDays}; media registrata: ${current.dailyMean}; precedente: ${previous.dailyMean}; volumi per fasce di tre ore: ${bins.joinToString(",")}."
-            scope.launch {
-                try {
-                    val result = withContext(Dispatchers.IO) {
-                        Ai.ask(key, "Riassumi in italiano le abitudini di registrazione. Evidenzia eventuali dati mancanti. Non diagnosticare, non prescrivere quantità o recuperi, non suggerire modifiche al target. Rispondi JSON con reply.", listOf(true to summary), model = model)
-                    }
-                    aiText = result.optString("reply").take(1000).ifBlank { "Nessun riepilogo disponibile." }
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { aiText = "Gemini non disponibile." }
-                finally { busy = false }
+    val rhythm = AnalyticsRules.rhythm(bins.toList())
+    val loggedDays = current.recordedDays
+    val entriesCount = recent.size
+    val positiveDays = (1..range).count { day -> byDay[today.minusDays(day.toLong())].orEmpty().any { it.eff > 0 } }
+    Sect("Cosa emerge dalle tue abitudini") {
+        Text("Ultimi $range giorni completi · oggi escluso", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        if (loggedDays == 0) {
+            Text("Non ci sono ancora dati da analizzare.", fontWeight = FontWeight.SemiBold)
+            Text("Registra le bevande durante la giornata per scoprire le tue abitudini.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Media analcolica", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Text("${current.dailyMean} ml/giorno", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Giorni registrati", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Text("$loggedDays/$range", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
             }
-        }) { Text(if(busy) "Analisi…" else "Genera riepilogo") }
-        if (aiText.isNotBlank()) Text(aiText)
-        if (m.aiKey.isBlank()) Text("Configura la chiave Gemini in Opzioni > App.", style = MaterialTheme.typography.bodySmall)
+            Text("$entriesCount registrazioni di bevande nel periodo", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            if (delta != null) {
+                val trend = when {
+                    delta > 0 -> "Media registrata in aumento del $delta%"
+                    delta < 0 -> "Media registrata in calo del ${-delta}%"
+                    else -> "Media registrata stabile"
+                }
+                Text(trend, fontWeight = FontWeight.SemiBold)
+            }
+            if (positiveDays >= 3 && rhythm != null) {
+                val windows = listOf("00:00–06:00", "06:00–12:00", "12:00–18:00", "18:00–24:00")
+                HorizontalDivider()
+                Text("Fascia con più bevande analcoliche", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                Text("${windows[rhythm.block]} · ${rhythm.share}%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("${rhythm.volume} ml registrati in questa fascia durante il periodo.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            val tip = when {
+                loggedDays < range -> "Registra anche nei giorni mancanti: una media basata su registrazioni incomplete può essere fuorviante."
+                positiveDays < 3 -> "Servono almeno tre giorni con bevande analcoliche registrate per individuare una tendenza oraria."
+                rhythm == null -> "Registra le bevande analcoliche per analizzare la distribuzione oraria."
+                rhythm.block == 3 && rhythm.share >= 45 -> "Le registrazioni sono concentrate la sera. Se vuoi distribuirle meglio, tieni l’acqua a portata di mano anche durante il giorno e usa i promemoria se ti sono utili."
+                rhythm.block == 0 && rhythm.share >= 45 -> "Molte registrazioni avvengono di notte. Controlla se gli orari delle bevute sono corretti."
+                rhythm.share >= 45 -> "Le registrazioni sono concentrate in una fascia. Se desideri una routine più regolare, distribuisci le bevute durante la tua giornata."
+                else -> "Le registrazioni sono distribuite tra più fasce. Continua a registrare con regolarità per rendere il confronto più affidabile."
+            }
+            Surface(color = cs.primaryContainer, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Suggerimento pratico", style = MaterialTheme.typography.labelLarge, color = cs.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
+                    Text(tip, style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
+                }
+            }
+            Text("Analisi del diario, non una misura dell’idratazione. Non forzare recuperi.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
     }
 }
