@@ -1,9 +1,9 @@
 package app.acqua
 
 import android.content.Context
-import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.room.Room
@@ -152,7 +152,6 @@ class Model private constructor(c: Context) {
         emptyList()
     }
     private var lastGoal = p.getInt("goal", 2000)
-    var confirmClear by mutableStateOf(false)
     var theme by mutableStateOf(p.getInt("theme", 0))
     var weight by mutableStateOf(p.getInt("weight", 70))
     var activity by mutableStateOf(p.getInt("activity", 1).coerceIn(0, 2))
@@ -212,8 +211,6 @@ class Model private constructor(c: Context) {
         p.edit().putLong("snooze_until", until).apply()
     }
     data class Proposal(val ml: Int, val kind: Int, val productName: String? = null)
-    var proposal by mutableStateOf<Proposal?>(null)
-    var pendingActions by mutableStateOf<List<JSONObject>>(emptyList())
     var delConvs by mutableStateOf(loadLongSet("dconvs"))
     var notify by mutableStateOf(p.getBoolean("nt", true))
     var weatherOn by mutableStateOf(p.getBoolean("wx", false))
@@ -232,15 +229,46 @@ class Model private constructor(c: Context) {
     var aiKey by mutableStateOf(ps.getString("ai", null) ?: p.getString("ai", "") ?: "")
     var aiModel by mutableStateOf((p.getString("aimodel", "gemini-flash-latest") ?: "gemini-flash-latest").let { if (it == "gemini-3.8-flash") "gemini-flash-latest" else it })
     var lastAdded by mutableStateOf<Entry?>(null)
-    var aiBusy by mutableStateOf(false)
     var reportStatus by mutableStateOf("")
-    var pendingPhoto by mutableStateOf<Bitmap?>(null)
+    var pendingPhotoId by mutableStateOf<String?>(null)
     val chat = mutableStateListOf<Pair<Boolean, String>>()
     var convs by mutableStateOf(loadConvs())
     var curId by mutableStateOf(p.getLong("cur", 0L))
+    private val chatStates = mutableStateMapOf<Long, ChatState>()
+    fun chatState(id: Long = curId): ChatState = chatStates[id] ?: ChatState()
+    fun setChatState(id: Long, state: ChatState) {
+        if (id == 0L || id in delConvs) return
+        if (state == ChatState()) chatStates.remove(id) else chatStates[id] = state
+        val data = JSONObject()
+        chatStates.forEach { (key, value) -> data.put(key.toString(), value.json()) }
+        p.edit().putString("chat_states", data.toString()).apply()
+    }
+    val aiBusy: Boolean get() = chatState().busy
+    val chatError: String? get() = chatState().error
+    var pendingActions: List<JSONObject>
+        get() = chatState().actions
+        set(value) { setChatState(curId, chatState().copy(actions = value)) }
+    var proposal: Proposal?
+        get() = chatState().proposal
+        set(value) { setChatState(curId, chatState().copy(proposal = value)) }
+    var confirmClear: Boolean
+        get() = chatState().confirmClear
+        set(value) { setChatState(curId, chatState().copy(confirmClear = value)) }
 
     init {
         convs.firstOrNull { it.id == curId }?.let { chat.addAll(it.msgs) }
+        runCatching {
+            val data = JSONObject(p.getString("chat_states", "{}") ?: "{}")
+            data.keys().forEach { key -> key.toLongOrNull()?.let { id ->
+                val conv = convs.firstOrNull { it.id == id }
+                val record = data.getJSONObject(key)
+                if (conv != null && id !in delConvs && !(record.optBoolean("busy") && conv.msgs.lastOrNull()?.first == false))
+                    chatStates[id] = ChatState.fromJson(record)
+            } }
+        }
+        convs.filter { it.msgs.lastOrNull()?.first == true && chatState(it.id) == ChatState() }.forEach {
+            chatStates[it.id] = ChatState(error = "Risposta non completata. Tocca Riprova.")
+        }
     }
 
     private fun loadEntries(): List<Entry> {
@@ -321,8 +349,19 @@ class Model private constructor(c: Context) {
                 if (o == null || c.ts > o.ts) byId[c.id] = c
             }
         }
-        val merged = byId.values.sortedByDescending { it.ts }.take(50)
-        if (merged != oldConvs) convs = merged
+        oldConvs.filter { it.id !in delConvs && chatState(it.id) != ChatState() }.forEach { byId[it.id] = it }
+        val ordered = byId.values.sortedByDescending { it.ts }
+        val retainedConversations = ordered.filter { chatState(it.id) != ChatState() || it.id == curId }
+        val merged = (retainedConversations + ordered.filter { it !in retainedConversations }.take((50 - retainedConversations.size).coerceAtLeast(0))).sortedByDescending { it.ts }
+        if (merged != oldConvs) {
+            convs = merged
+            if (curId in delConvs) { chat.clear(); curId = 0L; pendingPhotoId = null }
+            else if (curId != 0L && chatState() == ChatState()) {
+                val active = merged.firstOrNull { it.id == curId }
+                if (active == null) { chat.clear(); curId = 0L }
+                else if (active.msgs != chat.toList()) { chat.clear(); chat.addAll(active.msgs) }
+            }
+        }
         if (merged != oldConvs || delConvs != oldDeleted) saveConvs()
     }
 
@@ -331,48 +370,89 @@ class Model private constructor(c: Context) {
         saveChat()
     }
 
-    fun saveChat() {
-        if (chat.isEmpty()) return
-        if (curId == 0L) curId = System.currentTimeMillis()
-        val first = chat.firstOrNull { it.first }?.second ?: "Chat"
-        val title = first.removePrefix("📷 ").trim().take(40).ifBlank { "Chat" }
-        val c = Conv(curId, title, System.currentTimeMillis(), chat.toList().takeLast(200))
-        convs = (listOf(c) + convs.filter { it.id != curId }).take(50)
+    private fun nextChatId(): Long {
+        var id = System.currentTimeMillis()
+        while (convs.any { it.id == id } || id in delConvs) id++
+        return id
+    }
+
+    private fun persistConversation(id: Long, messages: List<Pair<Boolean, String>>) {
+        if (messages.isEmpty() || id in delConvs) return
+        val msgs = messages.takeLast(200)
+        if (convs.firstOrNull { it.id == id }?.msgs == msgs) return
+        val title = ChatPhotos.shown(msgs.firstOrNull { it.first }?.second ?: "Chat").take(40)
+        val c = Conv(id, title, System.currentTimeMillis(), msgs)
+        val ordered = listOf(c) + convs.filter { it.id != id }
+        val retainedConversations = ordered.filter { chatState(it.id) != ChatState() || it.id == id || it.id == curId }
+        convs = (retainedConversations + ordered.filter { it !in retainedConversations }.take((50 - retainedConversations.size).coerceAtLeast(0))).sortedByDescending { it.ts }
         saveConvs()
     }
 
+    fun saveChat() {
+        if (chat.isEmpty()) return
+        if (curId == 0L) curId = nextChatId()
+        while (chat.size > 200) chat.removeAt(0)
+        persistConversation(curId, chat.toList())
+    }
+
+    fun appendChatMessage(id: Long, user: Boolean, text: String) {
+        if (id in delConvs) return
+        if (curId == id) addMsg(user, text)
+        else convs.firstOrNull { it.id == id }?.let { persistConversation(id, it.msgs + (user to text)) }
+    }
+
     fun newChat() {
-        if (aiBusy) return
-        proposal = null; pendingActions = emptyList(); confirmClear = false
         saveChat()
         chat.clear()
-        pendingPhoto = null
+        pendingPhotoId = null
         curId = 0L
         saveConvs()
     }
 
     fun openChat(id: Long) {
-        if (aiBusy) return
-        proposal = null; pendingActions = emptyList(); confirmClear = false
+        if (id == curId) return
         saveChat()
         val c = convs.firstOrNull { it.id == id } ?: return
         chat.clear()
         chat.addAll(c.msgs)
-        pendingPhoto = null
+        pendingPhotoId = null
         curId = id
         saveConvs()
     }
 
+    fun editMessage(index: Int, raw: String): Boolean {
+        if (aiBusy || index !in chat.indices || !chat[index].first) return false
+        if (index == chat.lastIndex && chatError != null) {
+            chat[index] = true to raw
+            saveChat()
+            setChatState(curId, ChatState())
+        } else {
+            // Fork at edited message; never roll back confirmed drink entries.
+            val prefix = chat.take(index)
+            newChat()
+            chat.addAll(prefix)
+            addMsg(true, raw)
+        }
+        return true
+    }
+
     fun deleteChat(id: Long) {
-        if (aiBusy) return
-        if (curId == id) { proposal = null; pendingActions = emptyList(); confirmClear = false }
+        if (chatState(id).busy) return
+        setChatState(id, ChatState())
         delConvs = delConvs + id
         convs = convs.filter { it.id != id }
         if (curId == id) {
             chat.clear()
+            pendingPhotoId = null
             curId = 0L
         }
         saveConvs()
+        pruneChatPhotos()
+    }
+
+    fun pruneChatPhotos() {
+        val retained = convs.flatMap { it.msgs }.filter { it.first }.mapNotNull { ChatPhotos.id(it.second) }.toSet() + listOfNotNull(pendingPhotoId)
+        ChatPhotos.prune(ctx, retained)
     }
 
     // Obiettivo valido in un certo momento: il passato non cambia se l'obiettivo viene modificato

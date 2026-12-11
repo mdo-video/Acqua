@@ -1,7 +1,6 @@
 package app.acqua
 
 import android.app.Application
-import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -10,10 +9,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-
-// Risposta dell'AI: o il JSON, o il messaggio d'errore
-class AiOutcome(val json: JSONObject?, val error: String?)
 
 /**
  * Tiene il lavoro di rete (sync, AI, meteo, aggiornamenti) fuori dall'Activity:
@@ -28,24 +23,6 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _resync = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val resync: SharedFlow<Unit> = _resync
-
-    // L'Activity corrente riceve il risultato dell'AI; se non c'è, resta in attesa
-    private var handler: ((AiOutcome) -> Unit)? = null
-    private var pending: AiOutcome? = null
-
-    fun attach(h: (AiOutcome) -> Unit) {
-        handler = h
-        pending?.let { pending = null; h(it) }
-    }
-
-    fun detach() {
-        handler = null
-    }
-
-    private fun deliver(o: AiOutcome) {
-        val h = handler
-        if (h != null) h(o) else pending = o
-    }
 
     fun sync(token: String) {
         val m = model
@@ -139,27 +116,4 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun askAi(key: String, sys: String, hist: List<Pair<Boolean, String>>, photo: Bitmap?, text: String, aiModel: String) {
-        viewModelScope.launch {
-            val out = try {
-                val r = withContext(Dispatchers.IO) {
-                    var img: String? = null
-                    var userText: String? = null
-                    if (photo != null) {
-                        img = Media.base64(photo)
-                        val code = Media.barcode(photo)
-                        val extra = if (code != null) Media.lookup(code) + "\n" else "Nessun codice a barre leggibile nella foto.\n"
-                        userText = extra + text.ifBlank { "Stima quanta acqua o bevanda c'è in questa foto." }
-                    }
-                    Ai.ask(key, sys, hist, img, userText, aiModel)
-                }
-                AiOutcome(r, null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AiOutcome(null, e.message)
-            }
-            deliver(out)
-        }
-    }
 }

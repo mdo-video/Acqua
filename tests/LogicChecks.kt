@@ -24,6 +24,13 @@ fun main() {
     verify("alternatives not both registered", DrinkCatalog.parse("ho bevuto 500 ml di Coca-Cola Zero o 250 ml di Schweppes al limone") == null)
     verify("new category counted", HydrationScience.countedMl(500, 6) == 500)
     verify("unknown category excluded", HydrationScience.countedMl(500, DrinkCatalog.UNKNOWN) == 0)
+    val photoId = "12345678-1234-1234-1234-123456789abc"
+    val photoRaw = ChatMessageText.encode("Coca-Cola", photoId)
+    verify("chat photo reference", ChatMessageText.id(photoRaw) == photoId && ChatMessageText.caption(photoRaw) == "Coca-Cola")
+    verify("photo only", ChatMessageText.shown(ChatMessageText.encode("", photoId)) == "Foto")
+    verify("chat no unsafe path", ChatMessageText.id(ChatMessageText.encode("test", "../secret")) == null)
+    verify("chat plain text preserved", ChatMessageText.caption("Ciao") == "Ciao")
+    verify("chat edit retains attachment", ChatMessageText.id(ChatMessageText.encode("Test modificato", ChatMessageText.id(photoRaw))) == photoId)
     TimeZone.setDefault(TimeZone.getTimeZone("Europe/Rome"))
     fun ts(y: Int, m: Int, d: Int, h: Int, min: Int = 0): Long = Calendar.getInstance().apply { clear(); set(y,m-1,d,h,min) }.timeInMillis
     fun allowed(t: Long) = ReminderClock.allowed(t,8,22,true,13,14)
