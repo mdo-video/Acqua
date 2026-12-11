@@ -30,7 +30,8 @@ private fun startOf(date: LocalDate): Long = date.atStartOfDay(ZoneId.systemDefa
 fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
     val cs = MaterialTheme.colorScheme
     val today = LocalDate.now()
-    val entries = m.entries.filter { it.ts <= System.currentTimeMillis() }
+    val minute = System.currentTimeMillis() / 60_000L
+    val entries = remember(m.entries, minute, today) { m.entries.filter { it.ts <= System.currentTimeMillis() } }
     val byDay = remember(entries, today) { entries.groupBy { dayOf(it.ts) } }
     var monthOffset by rememberSaveable { mutableStateOf(0) }
     var selected by rememberSaveable { mutableStateOf(today.toEpochDay()) }

@@ -477,6 +477,12 @@ class Model private constructor(c: Context) {
     // Inizio del primo giorno con almeno una bevuta (0 se non ce ne sono)
     fun firstDay(): Long = entries.minOfOrNull { it.ts }?.let { startOfDay(it) } ?: 0L
 
+    /** AI text fields should not rewrite unrelated settings or refresh widgets. */
+    fun saveAiSettings() {
+        ps.edit().putString("ai", aiKey).apply()
+        p.edit().putString("aimodel", aiModel).remove("ai").apply()
+    }
+
     fun save() {
         if (goalMl != lastGoal) {
             val today = startOfDay(System.currentTimeMillis())

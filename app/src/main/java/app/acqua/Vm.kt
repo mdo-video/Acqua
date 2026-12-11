@@ -94,25 +94,32 @@ class AcquaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var updateChecking = false
+
     fun checkUpdate() {
         val m = model
+        if (updateChecking || m.updProgress != null) return
         if (BuildConfig.GH_REPO.isEmpty()) {
-            m.updStatus = "Repository non configurata"
+            m.updStatus = "Archivio aggiornamenti non configurato"
             return
         }
-        m.updStatus = "Controllo..."
+        updateChecking = true
+        m.updStatus = "Controllo aggiornamenti…"
         viewModelScope.launch {
             try {
                 val r = withContext(Dispatchers.IO) { Update.latest(BuildConfig.GH_REPO) }
                 if (r != null && r.first > BuildConfig.VERSION_CODE) {
                     m.updateUrl = r.second
                     m.updStatus = "Disponibile la versione 1.0.${r.first}"
-                } else m.updStatus = "App aggiornata"
+                } else {
+                    m.updateUrl = null
+                    m.updStatus = if (r == null) "Nessun aggiornamento disponibile per il download" else "App aggiornata"
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                m.updStatus = "Errore: ${e.message}"
-            }
+                m.updStatus = "Controllo non riuscito. Riprova."
+            } finally { updateChecking = false }
         }
     }
 

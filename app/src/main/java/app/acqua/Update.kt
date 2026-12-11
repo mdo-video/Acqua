@@ -43,12 +43,13 @@ object Update {
                     o.write(buf, 0, n)
                     done += n
                     if (total > 0) {
-                        val p = (done * 100 / total).toInt()
+                        val p = (done * 100 / total).toInt().coerceIn(0, 100)
                         if (p != last) { last = p; onProgress(p) }
                     }
                 }
             }
         }
+        check(done > 0 && (total <= 0 || done == total)) { "Download incompleto. Riprova." }
         return f
         } catch (e: Exception) {
             f.delete()

@@ -43,8 +43,16 @@ object ChatPhotos {
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide * 2) sample *= 2
-        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+        val limit = maxSide.coerceAtLeast(1)
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > limit * 2) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val longest = maxOf(bitmap.width, bitmap.height)
+        if (longest <= limit) return bitmap
+        val scale = limit.toFloat() / longest
+        val resized = Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
+            (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+        if (resized !== bitmap) bitmap.recycle()
+        return resized
     }
     fun prune(c: Context, retained: Set<String>) {
         dir(c).listFiles()?.forEach { file ->

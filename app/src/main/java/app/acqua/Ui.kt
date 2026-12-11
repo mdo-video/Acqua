@@ -271,12 +271,12 @@ fun Today(m: Model, a: MainActivity) {
     }
     val currentTime = maxOf(nowTick, System.currentTimeMillis())
     val s = startOfDay(currentTime)
-    val done = m.entries.filter { it.ts >= s && it.ts <= currentTime }.sumOf { it.eff }
+    val todays = remember(m.entries, s, currentTime / 60_000L) { m.entries.filter { it.ts in s..currentTime } }
+    val done = todays.sumOf { it.eff }
     val prog by animateFloatAsState((done.toFloat() / m.goalMl).coerceIn(0f, 1f), label = "p")
     val hm = SimpleDateFormat("HH:mm", Locale.ITALY)
     var editing by remember { mutableStateOf<Entry?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val todays = m.entries.filter { it.ts in s..currentTime }
     val rawMl = todays.sumOf { it.ml }
     val remaining = (m.goalMl - done).coerceAtLeast(0)
     Column(
@@ -453,7 +453,10 @@ private fun TodayWeek(m: Model, now: Long) {
     val days = (6 downTo 0).map { offset -> Calendar.getInstance().apply {
         timeInMillis = now; add(Calendar.DAY_OF_YEAR, -offset)
     }.timeInMillis }
-    val totals = m.entries.filter { it.ts <= now }.groupBy { startOfDay(it.ts) }.mapValues { it.value.sumOf { e -> e.eff } }
+    val totals = remember(m.entries, startOfDay(now), now / 60_000L) {
+        m.entries.asSequence().filter { it.ts in startOfDay(days.first())..now }
+            .groupBy { startOfDay(it.ts) }.mapValues { it.value.sumOf { e -> e.eff } }
+    }
     Surface(shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Ultimi 7 giorni", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -563,10 +566,20 @@ fun History(m: Model, a: MainActivity) {
     var range by rememberSaveable { mutableStateOf(7) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val f = SimpleDateFormat("yyyyMMdd", Locale.ITALY)
-    val now = System.currentTimeMillis()
-    val totals = m.entries.filter { it.ts <= now }.groupBy { f.format(Date(it.ts)) }.mapValues { en -> en.value.sumOf { it.eff } }
-    val days = ((range - 1) downTo 0).map { Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -it) }.time }
+    val f = remember { SimpleDateFormat("yyyyMMdd", Locale.ITALY) }
+    var tick by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) { delay(60_000); tick = System.currentTimeMillis() }
+    }
+    val now = maxOf(tick, System.currentTimeMillis())
+    val days = remember(range, startOfDay(now)) {
+        ((range - 1) downTo 0).map { Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, -it) }.time }
+    }
+    val periodEntries = remember(m.entries, range, now / 60_000L, startOfDay(now)) {
+        m.entries.filter { it.ts in startOfDay(days.first().time)..now }
+    }
+    val byDay = remember(periodEntries) { periodEntries.groupBy { f.format(Date(it.ts)) } }
+    val totals = remember(byDay) { byDay.mapValues { en -> en.value.sumOf { it.eff } } }
     val vals = days.map { totals[f.format(it)] ?: 0 }
     // Medie e conteggi partono dal primo giorno in cui hai usato l'app
     val first = m.firstDay()
@@ -617,7 +630,7 @@ fun History(m: Model, a: MainActivity) {
             val d = days[sel]
             val goalD = m.goalAt(d.time)
             val key = f.format(d)
-            val dayEntries = m.entries.filter { it.ts <= now && f.format(Date(it.ts)) == key }.sortedBy { it.ts }
+            val dayEntries = byDay[key].orEmpty().sortedBy { it.ts }
             val hm = SimpleDateFormat("HH:mm", Locale.ITALY)
             Surface(
                 shape = RoundedCornerShape(16.dp), color = cs.surfaceContainer,
@@ -660,7 +673,6 @@ fun History(m: Model, a: MainActivity) {
                 )
             }
         }
-        val periodEntries = m.entries.filter { it.ts in startOfDay(days.first().time)..now }
         val goalDays = days.indices.count { i -> counted > 0 && startOfDay(days[i].time) >= first && vals[i] >= m.goalAt(days[i].time) }
         val effectiveMl = periodEntries.sumOf { it.eff }
         val totalMl = periodEntries.sumOf { it.ml }
@@ -682,9 +694,11 @@ fun History(m: Model, a: MainActivity) {
 @Composable
 private fun DrinkBreakdown(entries: List<Entry>, range: Int) {
     val cs = MaterialTheme.colorScheme
-    val groups = entries.groupBy { it.kind }.entries
-        .filter { it.value.sumOf { e -> e.ml } > 0 }
-        .sortedWith(compareByDescending<Map.Entry<Int, List<Entry>>> { it.value.sumOf { e -> e.ml } }.thenBy { it.key })
+    val groups = remember(entries) {
+        entries.groupBy { it.kind }.entries
+            .filter { it.value.sumOf { e -> e.ml } > 0 }
+            .sortedWith(compareByDescending<Map.Entry<Int, List<Entry>>> { it.value.sumOf { e -> e.ml } }.thenBy { it.key })
+    }
     val volumes = groups.map { it.value.sumOf { e -> e.ml } }
     val total = volumes.sum()
     val shares = AnalyticsRules.percentShares(volumes)
@@ -1010,13 +1024,13 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
         }
         if (section == 4) Sect("Assistente AI (Gemini)") {
             OutlinedTextField(
-                value = m.aiKey, onValueChange = { m.aiKey = it.trim(); m.save() },
+                value = m.aiKey, onValueChange = { m.aiKey = it.trim(); m.saveAiSettings() },
                 label = { Text("Chiave API") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
-                value = m.aiModel, onValueChange = { m.aiModel = it.trim(); m.save() },
+                value = m.aiModel, onValueChange = { m.aiModel = it.trim(); m.saveAiSettings() },
                 label = { Text("Modello") }, singleLine = true, modifier = Modifier.fillMaxWidth()
             )
             Text("Incolla la chiave API di Google AI Studio. Se il modello non è più disponibile, cambia il nome qui.", color = cs.onSurfaceVariant)

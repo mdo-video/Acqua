@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -75,7 +76,10 @@ object Badges {
 @Composable
 fun StreakCard(m: Model) {
     val cs = MaterialTheme.colorScheme
-    val s = Badges.streak(m)
+    val day = startOfDay(System.currentTimeMillis())
+    val goals = m.goalHistory()
+    val s = remember(m.entries, m.goalMl, goals, day) { Badges.streak(m) }
+    val best = remember(m.entries, m.goalMl, goals, day) { Badges.best(m) }
     Card(
         colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
@@ -85,7 +89,7 @@ fun StreakCard(m: Model) {
                 Text("Serie attuale", color = cs.onSurfaceVariant)
                 Text(if (s == 1) "1 giorno" else "$s giorni", style = MaterialTheme.typography.titleLarge)
             }
-            Text("Record: ${Badges.best(m)}", color = cs.onSurfaceVariant)
+            Text("Record: $best", color = cs.onSurfaceVariant)
         }
     }
 }
@@ -106,7 +110,8 @@ fun WeatherCard(m: Model) {
 fun BadgesSection(m: Model) {
     val cs = MaterialTheme.colorScheme
     Text("Badge", Modifier.padding(top = 24.dp), style = MaterialTheme.typography.titleMedium)
-    Badges.medals(m).chunked(2).forEach { r ->
+    val medals = remember(m.entries, m.goalMl, m.goalHistory(), startOfDay(System.currentTimeMillis())) { Badges.medals(m) }
+    medals.chunked(2).forEach { r ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             r.forEach { b ->
                 Surface(

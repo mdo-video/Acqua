@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
 
     fun installUpdate() {
         val u = model.updateUrl ?: return
+        if (model.updProgress != null) return
         if (!packageManager.canRequestPackageInstalls()) {
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             model.updStatus = "Consenti l'installazione e riprova"
@@ -190,10 +191,11 @@ class MainActivity : ComponentActivity() {
                 model.updProgress = null
                 Update.install(this@MainActivity, f)
             } catch (e: CancellationException) {
+                model.updProgress = null
                 throw e
             } catch (e: Exception) {
                 model.updProgress = null
-                model.updStatus = "Errore: ${e.message}"
+                model.updStatus = "Download o installazione non riusciti: ${e.message ?: "riprova"}"
             }
         }
     }
