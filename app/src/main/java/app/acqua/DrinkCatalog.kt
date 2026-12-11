@@ -39,7 +39,7 @@ object DrinkCatalog {
     data class Serving(val ml: Int, val kind: Int, val name: String?)
     private val prefix = Regex("^(?:ho bevuto|registra|aggiungi)\\s+", RegexOption.IGNORE_CASE)
     private val part = Regex("^(\\d+(?:[,.]\\d{1,3})?)\\s*(ml|cl|l|litri|litro)\\s+(?:di\\s+)?(.+)$", RegexOption.IGNORE_CASE)
-    private val separator = Regex("\\s+(?:e/o|e|o)\\s+(?=\\d)|\\s*[,;]\\s*(?=\\d)", RegexOption.IGNORE_CASE)
+    private val separator = Regex("\\s+(?:e/o|e|o)\\s+(?=\\d)|\\s*(?<!\\d),\\s*(?=\\d)|\\s*;\\s*(?=\\d)", RegexOption.IGNORE_CASE)
     /** Only explicit quantities and known products; unknowns use manual entry or confirmed AI. */
     fun parse(text: String): List<Serving>? {
         val input = text.trim()
