@@ -9,8 +9,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -86,6 +84,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberDrawerState
@@ -326,7 +325,7 @@ private fun AdaptivePanels(
     val secondScroll = rememberScrollState()
     val state = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 680.dp) {
+        if (maxWidth >= 600.dp) {
             Row(Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(firstScroll).padding(vertical = 16.dp),
@@ -375,48 +374,47 @@ fun Today(m: Model, a: MainActivity) {
             Text(SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(Date(currentTime)).replaceFirstChar { it.uppercase() },
                 color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
-        Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Obiettivo di oggi", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(if (remaining == 0) "Raggiunto" else "${done * 100 / m.goalMl}%", color = cs.primary, fontWeight = FontWeight.Bold)
+                    Text("Obiettivo di oggi", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    Text(if (remaining == 0) "Raggiunto" else "${done * 100 / m.goalMl}%", color = cs.primary, fontWeight = FontWeight.SemiBold)
                 }
-                Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(148.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxSize(),
-                        strokeWidth = 11.dp, color = cs.primary, trackColor = cs.primary.copy(alpha = 0.14f),
+                        strokeWidth = 9.dp, color = cs.primary, trackColor = cs.outlineVariant,
                         strokeCap = StrokeCap.Round)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$done", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                        Text("ml per l’obiettivo", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                        Text("di ${m.goalMl} ml", color = cs.onSurfaceVariant)
+                        Text("$done", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                        Text("di ${m.goalMl} ml", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricTile("Mancano", "$remaining ml", Modifier.weight(1f))
-                    MetricTile("Totale bevuto", "$rawMl ml", Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$remaining ml", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Mancano", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$rawMl ml", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Totale bevuto", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    }
                 }
-                Text(if (remaining == 0) "Hai raggiunto il tuo obiettivo. Nessun recupero necessario."
-                    else "Distribuisci le bevute durante la giornata.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
         }
-        Text("Aggiungi acqua", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(150, 250, 500).forEach { ml ->
-                Button(onClick = { a.add(ml) }, modifier = Modifier.weight(1f).height(54.dp),
-                    shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(4.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("+$ml", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("ml", style = MaterialTheme.typography.labelSmall)
-                    }
+                Button(onClick = { a.add(ml) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)) {
+                    Text("+$ml ml", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Registra qualsiasi bevanda")
+        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = MaterialTheme.shapes.medium) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Altra bevanda")
         }
         if (m.favs.isNotEmpty()) {
             Text("Preferiti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -937,52 +935,52 @@ private val settingsDescriptions = listOf("Obiettivo, aspetto e meteo", "Notific
     "Preferiti e registrazioni rapide", "Sincronizzazione ed esportazioni", "Assistente AI e aggiornamenti",
     "Routine, attività e Health Connect")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
     val c = LocalContext.current
     val cs = MaterialTheme.colorScheme
     fun commit() { m.save(); Reminder.schedule(c) }
     val pager = rememberPagerState(pageCount = { settingsLabels.size })
-    val tabs = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val pageState = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val wide = maxWidth >= 760.dp
-    LaunchedEffect(pager.settledPage, wide) {
-        if (wide) return@LaunchedEffect
-        val page = pager.settledPage
-        val visible = tabs.layoutInfo.visibleItemsInfo.firstOrNull { it.index == page }
-        if (visible == null || visible.offset < tabs.layoutInfo.viewportStartOffset ||
-            visible.offset + visible.size > tabs.layoutInfo.viewportEndOffset) tabs.animateScrollToItem(page)
-    }
-    Column(Modifier.fillMaxSize()) {
-        Text("Impostazioni", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp))
-        if (!wide) {
-        LazyRow(state = tabs, modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            itemsIndexed(settingsLabels) { index, label ->
-                val active = pager.currentPage == index
-                Surface(shape = CircleShape,
-                    color = if (active) cs.primaryContainer else cs.surfaceContainer,
-                    contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                    modifier = Modifier.clip(CircleShape).clickable(role = Role.Tab) {
-                        scope.launch { pager.animateScrollToPage(index) }
-                    }.semantics { selected = active }) {
-                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    val wide = maxWidth >= 680.dp
+    var chooseSection by rememberSaveable { mutableStateOf(false) }
+    if (chooseSection && !wide) {
+        ModalBottomSheet(onDismissRequest = { chooseSection = false }, containerColor = cs.surfaceContainer) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Impostazioni", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                settingsLabels.forEachIndexed { index, label ->
+                    val active = pager.currentPage == index
+                    Surface(shape = MaterialTheme.shapes.medium,
+                        color = if (active) cs.primaryContainer else Color.Transparent,
+                        contentColor = if (active) cs.onPrimaryContainer else cs.onSurface,
+                        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable {
+                            chooseSection = false
+                            scope.launch { pager.scrollToPage(index) }
+                        }.semantics { selected = active }) {
+                        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(settingsDescriptions[index], style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (active) Text("✓", color = cs.onPrimaryContainer)
+                        }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(settingsDescriptions[pager.currentPage], Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            Text("${pager.currentPage + 1}/${settingsLabels.size}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-        }
-        HorizontalDivider(color = cs.outlineVariant)
+    }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Impostazioni", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            if (!wide) Text(settingsLabels[pager.currentPage] + " · " + settingsDescriptions[pager.currentPage],
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         Row(Modifier.weight(1f).fillMaxWidth()) {
             if (wide) {
@@ -1238,6 +1236,36 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             }
           }
         }
+        }
+        if (!wide) {
+            Surface(color = cs.surfaceContainer, shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
+                        enabled = pager.currentPage > 0) {
+                        Text("‹", style = MaterialTheme.typography.headlineMedium,
+                            modifier = Modifier.semantics { contentDescription = "Sezione precedente" })
+                    }
+                    Column(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                        .clickable { chooseSection = true }.padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(settingsLabels[pager.currentPage] + " ▾", style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            settingsLabels.indices.forEach { index ->
+                                Box(Modifier.size(if (index == pager.currentPage) 7.dp else 5.dp)
+                                    .clip(CircleShape).background(if (index == pager.currentPage) cs.primary else cs.outline))
+                            }
+                        }
+                    }
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                        enabled = pager.currentPage < settingsLabels.lastIndex) {
+                        Text("›", style = MaterialTheme.typography.headlineMedium,
+                            modifier = Modifier.semantics { contentDescription = "Sezione successiva" })
+                    }
+                }
+            }
         }
     }
     }
