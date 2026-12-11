@@ -7,6 +7,15 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -157,18 +166,99 @@ private val Light = lightColorScheme(
     surfaceContainer = Color(0xFFFFFFFF)
 )
 private val Dark = darkColorScheme(
-    primary = Color(0xFF98CBFF), onPrimary = Color(0xFF003354),
-    primaryContainer = Color(0xFF004A77), onPrimaryContainer = Color(0xFFCDE5FF),
-    background = Color(0xFF101A23), surface = Color(0xFF182630),
+    primary = Color(0xFF79D4FF), onPrimary = Color(0xFF003354),
+    primaryContainer = Color(0xFF183D60), onPrimaryContainer = Color(0xFFCDE5FF),
+    background = Color(0xFF09131F), surface = Color(0xFF142434),
     onBackground = Color(0xFFE2E2E6), onSurface = Color(0xFFE2E2E6),
     secondary = Color(0xFFACCBDD), onSecondary = Color(0xFF193544),
     secondaryContainer = Color(0xFF294555), onSecondaryContainer = Color(0xFFD3E8F4),
     tertiary = Color(0xFF9BD6D0), onTertiary = Color(0xFF003735),
     tertiaryContainer = Color(0xFF134F4D), onTertiaryContainer = Color(0xFFB7ECE5),
-    surfaceVariant = Color(0xFF2A3A46), onSurfaceVariant = Color(0xFFC1CDD6),
-    outline = Color(0xFF8293A0), outlineVariant = Color(0xFF354854),
-    surfaceContainer = Color(0xFF20313E)
+    surfaceVariant = Color(0xFF24384B), onSurfaceVariant = Color(0xFFB8C6D5),
+    outline = Color(0xFF8293A0), outlineVariant = Color(0xFF2D4357),
+    surfaceContainer = Color(0xFF172A3C)
 )
+
+@Composable
+private fun AcquaSymbol(name: String, tint: Color, modifier: Modifier = Modifier.size(24.dp)) {
+    Canvas(modifier) {
+        scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) {
+            val stroke = Stroke(width = 1.65f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            fun line(x: Float,y: Float, x2: Float,y2: Float) = drawLine(tint, Offset(x,y),Offset(x2,y2),strokeWidth=1.65f,cap=StrokeCap.Round)
+            fun outline(block: Path.() -> Unit) = drawPath(Path().apply(block), tint, style = stroke)
+            fun circle(x: Float,y: Float,r: Float) = drawCircle(tint,r,Offset(x,y),style=stroke)
+            when(name) {
+                "assistant" -> {
+                    outline {
+                        moveTo(16.1f,3.8f); cubicTo(9f,0.6f,2.4f,5.7f,2.4f,12f)
+                        cubicTo(2.4f,15f,3.4f,17f,5f,18.6f); lineTo(3.9f,22f); lineTo(8f,20.8f)
+                        cubicTo(17f,24f,23.5f,15.2f,20.2f,8.5f)
+                    }
+                    drawPath(Path().apply { moveTo(19.2f,0.8f); quadraticBezierTo(20.3f,4.1f,23.5f,5.2f); quadraticBezierTo(20.3f,6.3f,19.2f,9.5f); quadraticBezierTo(18.1f,6.3f,14.9f,5.2f); quadraticBezierTo(18.1f,4.1f,19.2f,0.8f); close() },tint)
+                }
+                "home" -> outline { moveTo(2f,11f); lineTo(12f,2.5f); lineTo(22f,11f); moveTo(5f,9f); lineTo(5f,21f); lineTo(10f,21f); lineTo(10f,14f); lineTo(14f,14f); lineTo(14f,21f); lineTo(19f,21f); lineTo(19f,9f) }
+                "history" -> { line(5f,20f,5f,13f); line(12f,20f,12f,8f); line(19f,20f,19f,3f) }
+                "settings" -> {
+                    outline { moveTo(9f,2.5f); lineTo(15f,2.5f); lineTo(15.8f,6f); lineTo(18.5f,7.6f); lineTo(21.6f,6.6f); lineTo(23f,10f); lineTo(20.5f,12f); lineTo(20.5f,14.4f); lineTo(22f,17f); lineTo(19f,20f); lineTo(16f,18.9f); lineTo(14f,20f); lineTo(13.7f,22f); lineTo(9.8f,22f); lineTo(9f,19f); lineTo(6.6f,17.8f); lineTo(3.8f,19f); lineTo(1.7f,15.8f); lineTo(3.8f,13f); lineTo(3.8f,11f); lineTo(1.5f,8.6f); lineTo(4f,5.5f); lineTo(7f,6.5f); lineTo(9f,5f); close() }; circle(12f,12f,3.3f)
+                }
+                "profile" -> { circle(12f,7f,3.4f); outline { moveTo(4f,21f); lineTo(4f,19f); cubicTo(4f,11f,20f,11f,20f,19f); lineTo(20f,21f); close() } }
+                "bell" -> { outline { moveTo(4f,17f); cubicTo(7f,14f,5f,6f,9f,4f); cubicTo(10f,1f,14f,1f,15f,4f); cubicTo(19f,6f,17f,14f,20f,17f); close() }; outline { moveTo(9f,20f); quadraticBezierTo(12f,24f,15f,20f) } }
+                "glass" -> { outline { moveTo(4f,3f); lineTo(20f,3f); lineTo(17f,21f); lineTo(7f,21f); close() }; outline { moveTo(6f,10f); quadraticBezierTo(11f,13f,18f,10f) } }
+                "bottle" -> outline { moveTo(9f,2f); lineTo(15f,2f); lineTo(15f,6f); lineTo(18f,10f); lineTo(18f,21f); lineTo(6f,21f); lineTo(6f,10f); lineTo(9f,6f); close(); moveTo(6f,12f); lineTo(18f,12f) }
+                "drop" -> outline { moveTo(12f,2f); cubicTo(8f,8f,4f,11f,4f,15f); cubicTo(4f,25f,20f,25f,20f,15f); cubicTo(20f,11f,16f,8f,12f,2f); close() }
+                "layers" -> { outline { moveTo(2f,7f); lineTo(12f,2f); lineTo(22f,7f); lineTo(12f,12f); close(); moveTo(2f,12f); lineTo(12f,17f); lineTo(22f,12f); moveTo(2f,17f); lineTo(12f,22f); lineTo(22f,17f) } }
+                "sun" -> { circle(12f,12f,4.5f); for(i in 0..7) { val a=i*Math.PI/4; val x=kotlin.math.cos(a).toFloat(); val y=kotlin.math.sin(a).toFloat(); line(12+7*x,12+7*y,12+10*x,12+10*y) } }
+                "more" -> listOf(5f,12f,19f).forEach { drawCircle(tint,1.5f,Offset(it,12f)) }
+                "info" -> { circle(12f,12f,9f); line(12f,11f,12f,17f); drawCircle(tint,1f,Offset(12f,7f)) }
+                "theme" -> { circle(12f,12f,9f); drawArc(tint,90f,180f,true,topLeft=Offset(3f,3f),size=Size(18f,18f)) }
+            }
+        }
+    }
+}
+
+private val navSymbols = listOf("home","history","assistant","settings")
+private val settingsSymbols = listOf("profile","bell","glass","history","layers","sun")
+
+@Composable
+private fun AcquaBottomBar(tab: Int, onTab: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val labels = listOf("Oggi","Storico","Assistente","Opzioni")
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 7.dp)) {
+        Surface(shape = RoundedCornerShape(26.dp), color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha=.65f)), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                labels.forEachIndexed { index, label ->
+                    val active = tab == index
+                    val tint = if(active) cs.primary else cs.onSurfaceVariant
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(21.dp))
+                        .background(if(active) cs.primaryContainer else Color.Transparent)
+                        .clickable(role=Role.Tab) { onTab(index) }.semantics { selected=active }
+                        .heightIn(min=56.dp).padding(vertical=7.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        AcquaSymbol(navSymbols[index],tint,Modifier.size(24.dp))
+                        Text(label,style=MaterialTheme.typography.labelSmall,color=tint,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRow(symbol: String, label: String, value: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+    val cs=MaterialTheme.colorScheme
+    val shape=MaterialTheme.shapes.large
+    Surface(shape=shape,color=cs.surfaceContainer,border=BorderStroke(1.dp,cs.outlineVariant.copy(alpha=.45f)),
+        modifier=Modifier.fillMaxWidth().then(if(onClick!=null) Modifier.clip(shape).clickable { onClick() } else Modifier)) {
+        Row(Modifier.heightIn(min=58.dp).padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(35.dp).clip(RoundedCornerShape(11.dp)).background(cs.primaryContainer),contentAlignment=Alignment.Center) { AcquaSymbol(symbol,cs.primary,Modifier.size(21.dp)) }
+            Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium)
+            if(value!=null) Text(value,color=cs.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
+            if(onClick!=null) Text("›",color=cs.onSurfaceVariant,style=MaterialTheme.typography.titleLarge)
+            trailing?.invoke()
+        }
+    }
+}
 
 @Composable
 fun App(m: Model, a: MainActivity) {
@@ -199,20 +289,7 @@ fun App(m: Model, a: MainActivity) {
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
                         bottomBar = {
-                            if (!useRail && !imeOpen) NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp
-                            ) {
-                                destinations.forEachIndexed { i, (t, ic) ->
-                                    NavigationBarItem(
-                                        selected = tab == i, onClick = { tab = i },
-                                        icon = { Icon(ic, contentDescription = null) }, label = { Text(t) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            selectedTextColor = MaterialTheme.colorScheme.primary)
-                                    )
-                                }
-                            }
+                            if (!useRail && !imeOpen) AcquaBottomBar(tab) { tab = it }
                         }
                     ) { pad ->
                         Row(Modifier.fillMaxSize().padding(pad)) {
@@ -222,7 +299,7 @@ fun App(m: Model, a: MainActivity) {
                                     Spacer(Modifier.weight(1f))
                                     destinations.forEachIndexed { i, (t, ic) ->
                                         NavigationRailItem(selected = tab == i, onClick = { tab = i },
-                                            icon = { Icon(ic, contentDescription = null) },
+                                            icon = { AcquaSymbol(navSymbols[i], if(tab == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
                                             label = { Text(t, maxLines = 1) },
                                             colors = NavigationRailItemDefaults.colors(
                                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer,
@@ -370,51 +447,43 @@ fun Today(m: Model, a: MainActivity) {
     val remaining = (m.goalMl - done).coerceAtLeast(0)
     AdaptivePanels(primary = {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Idratazione", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) { AcquaSymbol("drop",cs.primary,Modifier.size(27.dp)); Text("Acqua", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
             Text(SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(Date(currentTime)).replaceFirstChar { it.uppercase() },
                 color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Obiettivo di oggi", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                    Text(if (remaining == 0) "Raggiunto" else "${done * 100 / m.goalMl}%", color = cs.primary, fontWeight = FontWeight.SemiBold)
-                }
-                Box(Modifier.size(148.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxSize(),
-                        strokeWidth = 9.dp, color = cs.primary, trackColor = cs.outlineVariant,
-                        strokeCap = StrokeCap.Round)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$done", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                        Text("di ${m.goalMl} ml", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        Surface(shape=MaterialTheme.shapes.extraLarge,color=cs.surfaceContainer,border=BorderStroke(1.dp,cs.outlineVariant),modifier=Modifier.fillMaxWidth()) {
+            Row(Modifier.background(Brush.linearGradient(listOf(cs.surfaceContainer,cs.primaryContainer.copy(alpha=.55f)))).padding(14.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                    Box(Modifier.size(130.dp),contentAlignment=Alignment.Center) {
+                        CircularProgressIndicator(progress={prog},modifier=Modifier.fillMaxSize(),strokeWidth=8.dp,color=cs.primary,trackColor=cs.outlineVariant,strokeCap=StrokeCap.Round)
+                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                            AcquaSymbol("drop",cs.primary,Modifier.size(20.dp))
+                            Text("$done ml",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,maxLines=1)
+                            Text("di ${m.goalMl} ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
+                        }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$remaining ml", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("Mancano", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                    }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("$rawMl ml", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("Totale bevuto", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                    }
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("Obiettivo giornaliero",style=MaterialTheme.typography.labelMedium,color=cs.onSurfaceVariant)
+                    Text("${done*100/m.goalMl}%",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+                    LinearProgressIndicator(progress={prog},modifier=Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),color=cs.primary,trackColor=cs.outlineVariant)
+                    Text(if(remaining==0) "Obiettivo raggiunto" else "Mancano $remaining ml",style=MaterialTheme.typography.labelMedium,color=cs.onSurfaceVariant)
+                    if(rawMl!=done) Text("Totale: $rawMl ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(150, 250, 500).forEach { ml ->
-                Button(onClick = { a.add(ml) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)) {
-                    Text("+$ml ml", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text("Aggiungi una bevanda",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+            listOf(250,500,750,0).forEachIndexed { index, ml ->
+                Surface(shape=MaterialTheme.shapes.large,color=cs.surfaceContainer,border=BorderStroke(1.dp,cs.outlineVariant.copy(alpha=.5f)),
+                    modifier=Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable { if(ml==0) adding=true else a.add(ml) }) {
+                    Column(Modifier.heightIn(min=72.dp).padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        AcquaSymbol(listOf("glass","bottle","drop","more")[index],cs.onSurfaceVariant)
+                        Text(if(ml==0) "Altro" else "+$ml ml",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Medium,maxLines=1)
+                    }
                 }
             }
-        }
-        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            shape = MaterialTheme.shapes.medium) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Altra bevanda")
         }
         if (m.favs.isNotEmpty()) {
             Text("Preferiti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -946,41 +1015,36 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
     val pageState = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth >= 680.dp
-    var chooseSection by rememberSaveable { mutableStateOf(false) }
-    if (chooseSection && !wide) {
-        ModalBottomSheet(onDismissRequest = { chooseSection = false }, containerColor = cs.surfaceContainer) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Impostazioni", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                settingsLabels.forEachIndexed { index, label ->
-                    val active = pager.currentPage == index
-                    Surface(shape = MaterialTheme.shapes.medium,
-                        color = if (active) cs.primaryContainer else Color.Transparent,
-                        contentColor = if (active) cs.onPrimaryContainer else cs.onSurface,
-                        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable {
-                            chooseSection = false
-                            scope.launch { pager.scrollToPage(index) }
-                        }.semantics { selected = active }) {
-                        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text(settingsDescriptions[index], style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (active) Text("✓", color = cs.onPrimaryContainer)
+    val tabs = rememberLazyListState()
+    LaunchedEffect(pager.settledPage,wide) {
+        if(!wide) {
+            val visible=tabs.layoutInfo.visibleItemsInfo.firstOrNull { it.index==pager.settledPage }
+            if(visible==null || visible.offset<tabs.layoutInfo.viewportStartOffset || visible.offset+visible.size>tabs.layoutInfo.viewportEndOffset) tabs.animateScrollToItem(pager.settledPage)
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(start=20.dp,end=20.dp,top=14.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) { AcquaSymbol("drop",cs.primary,Modifier.size(20.dp)); Text("Acqua",color=cs.onSurfaceVariant,style=MaterialTheme.typography.titleSmall) }
+            Text("Impostazioni",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+            Text("Gestisci l’app e la tua routine",style=MaterialTheme.typography.bodyMedium,color=cs.onSurfaceVariant)
+        }
+        if(!wide) {
+            Surface(shape=RoundedCornerShape(23.dp),color=cs.surfaceContainer,border=BorderStroke(1.dp,cs.outlineVariant.copy(alpha=.55f)),
+                modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+                LazyRow(state=tabs,contentPadding=PaddingValues(5.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                    itemsIndexed(settingsLabels) { index,label ->
+                        val active=pager.currentPage==index
+                        val tint=if(active) cs.primary else cs.onSurfaceVariant
+                        Column(Modifier.clip(RoundedCornerShape(17.dp)).background(if(active) cs.primaryContainer else Color.Transparent)
+                            .clickable(role=Role.Tab) { scope.launch { pager.animateScrollToPage(index) } }.semantics { selected=active }
+                            .widthIn(min=56.dp).heightIn(min=58.dp).padding(horizontal=9.dp,vertical=7.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            AcquaSymbol(settingsSymbols[index],tint,Modifier.size(21.dp))
+                            Text(label,style=MaterialTheme.typography.labelSmall,color=tint,maxLines=1)
                         }
                     }
                 }
             }
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Impostazioni", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            if (!wide) Text(settingsLabels[pager.currentPage] + " · " + settingsDescriptions[pager.currentPage],
-                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         Row(Modifier.weight(1f).fillMaxWidth()) {
             if (wide) {
@@ -1012,27 +1076,37 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             ContextCard(m, System.currentTimeMillis(), compact = false)
             HealthConnectCard()
         }
-        if (section == 0) Sect("Tema") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Sistema", "Chiaro", "Scuro").forEachIndexed { i, t ->
-                    FilterChip(selected = m.theme == i, onClick = { m.theme = i; m.save() }, label = { Text(t) })
+        if (section == 0) {
+            var goalDialog by rememberSaveable { mutableStateOf(false) }
+            var manual by remember(m.goalMl) { mutableStateOf(m.goalMl.toString()) }
+            SettingsRow("drop","Obiettivo giornaliero",String.format(Locale.ITALY,"%.2f L",m.goalMl/1000.0),onClick={ goalDialog=true })
+            if(goalDialog) AlertDialog(onDismissRequest={goalDialog=false},title={Text("Obiettivo giornaliero")},
+                text={ Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(manual,{manual=it.filter(Char::isDigit).take(4)},label={Text("Millilitri")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                    Text("Riferimento generale: 1.500–2.000 ml. Non è una prescrizione; segui eventuali indicazioni del medico.",style=MaterialTheme.typography.bodySmall)
+                } },
+                confirmButton={TextButton(enabled=manual.toIntOrNull()?.let { it in 1000..6000 }==true,onClick={m.goalMl=manual.toInt();commit();goalDialog=false}){Text("Salva")}},
+                dismissButton={TextButton(onClick={goalDialog=false}){Text("Annulla")}})
+            Surface(shape=MaterialTheme.shapes.large,color=cs.surfaceContainer,border=BorderStroke(1.dp,cs.outlineVariant.copy(alpha=.45f))) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=9.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(35.dp).clip(RoundedCornerShape(11.dp)).background(cs.primaryContainer),contentAlignment=Alignment.Center) { AcquaSymbol("theme",cs.primary,Modifier.size(21.dp)) }
+                        Text("Tema",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium)
+                    }
+                    listOf("Sistema","Chiaro","Scuro").forEachIndexed { index,label ->
+                        if(index>0) HorizontalDivider(color=cs.outlineVariant)
+                        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable { m.theme=index;m.save() },verticalAlignment=Alignment.CenterVertically) {
+                            Text(label,Modifier.weight(1f)); RadioButton(selected=m.theme==index,onClick=null)
+                        }
+                    }
                 }
             }
-        }
-        if (section == 0) Sect("Obiettivo") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${litri(m.goalMl)} L al giorno", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                OutlinedButton(onClick = editProfile) { Text("Modifica profilo") }
-            }
-        }
-        if (section == 0) Sect("Obiettivo manuale") {
-            var manual by remember(m.goalMl) { mutableStateOf(m.goalMl.toString()) }
-            OutlinedTextField(value = manual, onValueChange = { manual = it.filter(Char::isDigit).take(4) }, label = { Text("Obiettivo (ml)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-            Button(enabled = manual.toIntOrNull()?.let { it in 1000..6000 } == true, onClick = { m.goalMl = manual.toInt(); commit() }) { Text("Salva obiettivo") }
-            Text("Il tuo obiettivo resta invariato finché non lo modifichi. Riferimento generale: 1.500–2.000 ml; non è una prescrizione. In caso di restrizioni di liquidi, segui il medico.", color = cs.onSurfaceVariant)
-            val sourceUri = androidx.compose.ui.platform.LocalUriHandler.current
-            TextButton(onClick = { sourceUri.openUri("https://www.efsa.europa.eu/it/safe2eat/your-nutrition-needs") }) { Text("Fonte EFSA") }
-            TextButton(onClick = { sourceUri.openUri("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/") }) { Text("Fonte NHS") }
+            SettingsRow("sun","Meteo",trailing={Switch(checked=m.weatherOn,onCheckedChange={m.weatherOn=it;m.save();if(it)a.enableWeather()})})
+            if(m.wxStatus.isNotEmpty()) Text(m.wxStatus,style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
+            SettingsRow("profile","Modifica profilo",onClick=editProfile)
+            val sourceUri=androidx.compose.ui.platform.LocalUriHandler.current
+            SettingsRow("info","Fonte EFSA",onClick={sourceUri.openUri("https://www.efsa.europa.eu/it/safe2eat/your-nutrition-needs")})
+            SettingsRow("info","Fonte NHS",onClick={sourceUri.openUri("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/")})
         }
         if (section == 1) Sect("Piano intelligente") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1195,13 +1269,6 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             )
             Text("Incolla la chiave API di Google AI Studio. Se il modello non è più disponibile, cambia il nome qui.", color = cs.onSurfaceVariant)
         }
-        if (section == 0) Sect("Meteo") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Consigli in base al meteo", Modifier.weight(1f))
-                Switch(checked = m.weatherOn, onCheckedChange = { m.weatherOn = it; m.save(); if (it) a.enableWeather() })
-            }
-            if (m.wxStatus.isNotEmpty()) Text(m.wxStatus, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         if (section == 3) Sect("Sincronizzazione Google Drive") {
             if (m.syncStatus.isNotEmpty()) Text(m.syncStatus, color = cs.onSurfaceVariant)
             Button(onClick = { a.startSync() }) { Text(if (m.linked) "Sincronizza ora" else "Accedi e sincronizza") }
@@ -1236,36 +1303,6 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             }
           }
         }
-        }
-        if (!wide) {
-            Surface(color = cs.surfaceContainer, shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
-                        enabled = pager.currentPage > 0) {
-                        Text("‹", style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.semantics { contentDescription = "Sezione precedente" })
-                    }
-                    Column(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
-                        .clickable { chooseSection = true }.padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(settingsLabels[pager.currentPage] + " ▾", style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            settingsLabels.indices.forEach { index ->
-                                Box(Modifier.size(if (index == pager.currentPage) 7.dp else 5.dp)
-                                    .clip(CircleShape).background(if (index == pager.currentPage) cs.primary else cs.outline))
-                            }
-                        }
-                    }
-                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                        enabled = pager.currentPage < settingsLabels.lastIndex) {
-                        Text("›", style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.semantics { contentDescription = "Sezione successiva" })
-                    }
-                }
-            }
         }
     }
     }
@@ -1540,19 +1577,9 @@ private fun ChatPhotoView(id: String, modifier: Modifier, large: Boolean = false
 
 @Composable
 private fun AssistantMark() {
-    val cs = MaterialTheme.colorScheme
-    Surface(Modifier.size(34.dp), shape=RoundedCornerShape(12.dp), color=cs.primaryContainer) {
-        Canvas(Modifier.padding(8.dp)) {
-            val p = androidx.compose.ui.graphics.Path().apply {
-                moveTo(size.width*.5f,size.height*.04f)
-                cubicTo(size.width*.35f,size.height*.28f,size.width*.08f,size.height*.52f,size.width*.08f,size.height*.65f)
-                cubicTo(size.width*.08f,size.height*.88f,size.width*.28f,size.height*.98f,size.width*.5f,size.height*.98f)
-                cubicTo(size.width*.72f,size.height*.98f,size.width*.92f,size.height*.88f,size.width*.92f,size.height*.65f)
-                cubicTo(size.width*.92f,size.height*.52f,size.width*.65f,size.height*.28f,size.width*.5f,size.height*.04f)
-                close()
-            }
-            drawPath(p,cs.onPrimaryContainer)
-        }
+    val cs=MaterialTheme.colorScheme
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(cs.primaryContainer),contentAlignment=Alignment.Center) {
+        AcquaSymbol("assistant",cs.primary,Modifier.size(23.dp))
     }
 }
 @Composable
