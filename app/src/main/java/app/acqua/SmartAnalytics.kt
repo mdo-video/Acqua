@@ -83,13 +83,13 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
         Text("${dayEntries.sumOf { it.eff }} ml analcolici · ${dayEntries.size} registrazioni", color = cs.onSurfaceVariant)
         dayEntries.forEach { e ->
             Row(Modifier.fillMaxWidth().clickable { editing = e }.padding(vertical=5.dp)) {
-                Text(e.drink.label, Modifier.weight(1f)); Text("${e.ml} ml")
+                Text(e.label, Modifier.weight(1f)); Text("${e.ml} ml")
             }
         }
         if (selectedDay <= today) TextButton(onClick = { adding = true }) { Text("Aggiungi bevuta in questo giorno") }
     }
-    editing?.let { e -> EntryDialog(e, startOf(selectedDay), { editing = null }, { ml,ts,k -> a.edit(e,ml,ts,k); editing = null }, { a.remove(e); editing = null }) }
-    if (adding) EntryDialog(null, startOf(selectedDay), { adding = false }, { ml,ts,k -> a.add(ml,ts,k); adding = false })
+    editing?.let { e -> EntryDialog(e, startOf(selectedDay), { editing = null }, { ml,ts,k,name -> a.edit(e,ml,ts,k,name); editing = null }, { a.remove(e); editing = null }) }
+    if (adding) EntryDialog(null, startOf(selectedDay), { adding = false }, { ml,ts,k,name -> a.add(ml,ts,k,name); adding = false })
     Spacer(Modifier.height(16.dp))
     // Compare complete calendar days, excluding today from both windows.
     fun summary(offset: Int): AnalyticsRules.Summary {

@@ -121,15 +121,15 @@ class MainActivity : ComponentActivity() {
 
     fun checkUpdate() = vm.checkUpdate()
 
-    fun add(ml: Int, ts: Long = System.currentTimeMillis(), kind: Int = 0) {
-        model.lastAdded = model.addEntry(ml, ts, kind)
+    fun add(ml: Int, ts: Long = System.currentTimeMillis(), kind: Int = 0, productName: String? = null) {
+        model.lastAdded = model.addEntry(ml, ts, kind, productName)
         if (model.linked) startSync(allowPrompt = false)
     }
 
     // Una modifica è una cancellazione più una nuova bevuta: così la sync la propaga come le altre
-    fun edit(old: Entry, ml: Int, ts: Long, kind: Int) {
+    fun edit(old: Entry, ml: Int, ts: Long, kind: Int, productName: String? = old.productName) {
         if (model.lastAdded == old) model.lastAdded = null
-        model.editEntry(old, ml, ts, kind)
+        model.editEntry(old, ml, ts, kind, productName)
         if (model.linked) startSync(allowPrompt = false)
     }
 
@@ -295,6 +295,12 @@ class MainActivity : ComponentActivity() {
                 model.addMsg(false, AssistantPolicy.intakeReply(model.goalMl))
                 return
             }
+            val drinks = DrinkCatalog.parse(text)
+            if (drinks != null) {
+                model.pendingActions = drinks.map { d -> JSONObject().put("type", "add").put("ml", d.ml).put("drink", DRINKS[d.kind].key).put("product", d.name) }
+                model.addMsg(false, "Ho riconosciuto " + drinks.size + " bevande. Controlla e conferma la registrazione.")
+                return
+            }
             val local = LocalCommand.parse(text)
             if (local != null) {
                 model.proposal = Model.Proposal(local.ml, local.kind)
@@ -351,7 +357,7 @@ class MainActivity : ComponentActivity() {
         val notes = actions.map { o ->
             try {
                 runAction(o) ?: when(o.optString("type")) {
-                    "add" -> "Registrati ${o.optInt("ml")} ml di ${DRINKS[drinkIndex(o.optString("drink"))].label.lowercase()}."
+                    "add" -> "Registrati ${o.optInt("ml")} ml di ${DrinkCatalog.cleanName(o.optString("product")) ?: DRINKS[drinkIndex(o.optString("drink", "acqua"))].label}."
                     "set_goal" -> "Obiettivo aggiornato a ${model.goalMl} ml."
                     "remove_last" -> "Ultima bevuta rimossa."
                     "set_profile" -> "Profilo aggiornato; obiettivo invariato."
@@ -374,9 +380,9 @@ class MainActivity : ComponentActivity() {
         when (o.optString("type")) {
             "add" -> {
                 val ml = o.optInt("ml", 0)
-                if (ml !in 1..2000) return "Quantità non valida (massimo 2000 ml per volta)."
+                if (ml !in 1..5000) return "Quantità non valida (massimo 5000 ml per volta)."
                 val ago = o.optInt("minutes_ago", 0).coerceIn(0, 1440)
-                add(ml, System.currentTimeMillis() - ago * 60_000L, drinkIndex(o.optString("drink", "acqua")))
+                add(ml, System.currentTimeMillis() - ago * 60_000L, drinkIndex(o.optString("drink", "acqua")), DrinkCatalog.cleanName(o.optString("product")))
             }
             "remove_last" -> {
                 val s = startOfDay(System.currentTimeMillis())
@@ -422,7 +428,7 @@ class MainActivity : ComponentActivity() {
             "propose_add" -> {
                 val ml = o.optInt("ml", 0)
                 if (ml !in 1..5000) return "Quantità non valida."
-                m.proposal = Model.Proposal(ml, drinkIndex(o.optString("drink", "acqua")))
+                m.proposal = Model.Proposal(ml, drinkIndex(o.optString("drink", "acqua")), DrinkCatalog.cleanName(o.optString("product")))
             }
             "save_favorite" -> {
                 val nm = o.optString("name").trim().take(16)
@@ -463,20 +469,20 @@ class MainActivity : ComponentActivity() {
         val today = m.entries.filter { it.ts >= startOfDay(System.currentTimeMillis()) }
             .joinToString(", ") {
                 SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(it.ts)) + " " + it.ml + " ml" +
-                    (if (it.kind != 0) " (" + it.drink.label.lowercase() + ")" else "")
+                    " (" + it.label + ")"
             }
         return """
 Sei l'assistente dell'app Acqua, che aiuta a bere abbastanza acqua. Rispondi sempre in italiano, in modo breve e cordiale.
 Rispondi SOLO con un oggetto JSON di questo tipo, senza altro testo:
 {"reply":"messaggio breve per l'utente","actions":[]}
 Azioni disponibili dentro "actions" (usale solo quando l'utente chiede di fare qualcosa):
-{"type":"add","ml":330,"minutes_ago":0,"drink":"acqua"} aggiunge una bevuta (minutes_ago è opzionale; drink è opzionale: acqua, te, caffe, succo oppure alcol)
+{"type":"add","ml":330,"minutes_ago":0,"drink":"acqua"} aggiunge una bevuta (minutes_ago è opzionale; drink: acqua, te, caffe, succo, alcol, bibita, zero, latte, energy, sport, brodo, altro, sconosciuto). Per prodotti specifici aggiungi il campo product con nome e variante. Se non sai se è analcolico usa sconosciuto, mai acqua per default. Per richieste con più bevande restituisci un’azione distinta per ciascuna.
 {"type":"remove_last"} annulla l'ultima bevuta di oggi
 {"type":"clear_today"} cancella tutte le bevute di oggi
 Non produrre azioni set_goal: l'app gestisce direttamente solo una richiesta esplicita con quantità. Le precedenti risposte della conversazione non costituiscono indicazioni scientifiche. Non ripetere obiettivi suggeriti in passato; non dedurre un fabbisogno individuale dal peso.
 {"type":"set_profile","kg":70,"activity":1} peso in kg e attività 0 bassa, 1 media, 2 alta: non modifica l’obiettivo
 {"type":"set_reminders","enabled":true,"start":9,"end":22,"every_minutes":90,"quiet_enabled":true,"quiet_from":13,"quiet_to":14} promemoria: ore di inizio e fine, ogni tot minuti (da 30 a 360), pausa senza promemoria tra due ore (tutti i campi opzionali)
-{"type":"propose_add","ml":330,"drink":"acqua"} propone una quantità stimata, che l'utente conferma con un pulsante
+{"type":"propose_add","ml":330,"drink":"acqua"} propone una quantità stimata, che l'utente conferma con un pulsante; includi product se identificabile
 {"type":"save_favorite","name":"Borraccia","ml":750,"drink":"acqua"} salva una bevanda preferita (massimo 6)
 {"type":"remove_favorite","name":"Borraccia"} elimina un preferito
 {"type":"set_theme","value":0} tema 0 sistema, 1 chiaro, 2 scuro

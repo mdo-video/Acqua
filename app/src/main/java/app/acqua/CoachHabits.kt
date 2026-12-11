@@ -28,7 +28,7 @@ object CoachHabits {
     private fun compute(entries: List<Entry>, now: Long): Pattern {
         val end = startOfDay(now)
         val cutoff = Calendar.getInstance().apply { timeInMillis = end; add(Calendar.DAY_OF_YEAR, -28) }.timeInMillis
-        val grouped = entries.filter { it.ts in cutoff until end && it.kind != 4 }.groupBy { startOfDay(it.ts) }
+        val grouped = entries.filter { it.ts in cutoff until end && it.eff > 0 }.groupBy { startOfDay(it.ts) }
         val matching = grouped.filterKeys { weekend(it) == weekend(now) }
         val days = if (matching.size >= 3) matching else grouped
         val bands = IntArray(3)
