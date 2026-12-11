@@ -40,7 +40,7 @@ class WeeklyWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
             val n = Notification.Builder(applicationContext, "acqua_week")
                 .setSmallIcon(R.drawable.ic_fg)
                 .setContentTitle("La tua settimana")
-                .setContentText("Media ${litri(vals.sum() / 7)} L al giorno, obiettivo raggiunto $ok giorni su 7. Serie: ${Badges.streak(m)}")
+                .setContentText("Media analcolica ${litri(vals.sum() / 7)} L/giorno. Obiettivo: $ok/7 giorni. Serie: ${Badges.streak(m)}")
                 .setContentIntent(pi).setAutoCancel(true).build()
             nm.notify(2, n)
         }

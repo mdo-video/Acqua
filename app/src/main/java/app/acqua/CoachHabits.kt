@@ -50,10 +50,10 @@ object CoachHabits {
                 if (gap in 30..240) gaps.add(gap)
             }
         }
-        val sum = bands.sum().coerceAtLeast(1)
+        val shares = AnalyticsRules.percentShares(bands.toList())
         val median = if (gaps.isEmpty()) 75 else gaps.sorted()[gaps.size / 2]
         val today = entries.filter { it.ts in end..now }.sumOf { it.eff }
-        return Pattern(days.size, bands[0]*100/sum, bands[1]*100/sum, bands[2]*100/sum, median, HabitForecast.portion(portions), HabitForecast.estimate(today, rest))
+        return Pattern(days.size, shares[0], shares[1], shares[2], median, HabitForecast.portion(portions), HabitForecast.estimate(today, rest))
     }
     fun localGap(m: Model, now: Long, p: Pattern = pattern(m, now)): Int {
         val base = m.everyMin.coerceIn(60, 180)

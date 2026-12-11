@@ -6,7 +6,12 @@ import org.json.JSONObject
 fun actionSummary(o: JSONObject): String {
     val type = o.optString("type")
     return when (type) {
-        "add" -> "Aggiungi ${o.optInt("ml")} ml · ${DrinkCatalog.cleanName(o.optString("product")) ?: DRINKS[drinkIndex(o.optString("drink", "acqua"))].label} · ${DRINKS[drinkIndex(o.optString("drink", "acqua"))].label} (${o.optInt("minutes_ago")} min fa)"
+        "add" -> {
+            val category = DRINKS[drinkIndex(o.optString("drink", "sconosciuto"))].label
+            val product = DrinkCatalog.cleanName(o.optString("product"))
+            val ago = o.optInt("minutes_ago").coerceIn(0, 1440)
+            "Aggiungi ${o.optInt("ml")} ml · " + (if (product == null || product.equals(category, true)) category else "$product · $category") + (if (ago == 0) " · Adesso" else " · $ago min fa")
+        }
         "remove_last" -> "Elimina l'ultima bevuta di oggi"
         "clear_today" -> "Richiedi cancellazione di tutte le bevute di oggi"
         "set_goal" -> "Obiettivo: ${o.optInt("ml")} ml"

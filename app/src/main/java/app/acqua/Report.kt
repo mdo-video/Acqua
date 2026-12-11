@@ -112,14 +112,14 @@ object Report {
 
     private fun dailyTotals(m: Model, days: List<Date>): List<Int> {
         val key = SimpleDateFormat("yyyyMMdd", loc)
-        val totals = m.entries.groupBy { key.format(Date(it.ts)) }.mapValues { en -> en.value.sumOf { it.eff } }
+        val totals = m.entries.filter { it.ts <= System.currentTimeMillis() }.groupBy { key.format(Date(it.ts)) }.mapValues { en -> en.value.sumOf { it.eff } }
         return days.map { totals[key.format(it)] ?: 0 }
     }
 
     fun csv(ctx: Context, m: Model, per: Period): File {
         val days = Periods.daysOf(per)
         val key = SimpleDateFormat("yyyyMMdd", loc)
-        val counts = m.entries.groupBy { key.format(Date(it.ts)) }.mapValues { en -> en.value.size }
+        val counts = m.entries.filter { it.ts <= System.currentTimeMillis() }.groupBy { key.format(Date(it.ts)) }.mapValues { en -> en.value.size }
         val vals = dailyTotals(m, days)
         val df = SimpleDateFormat("dd/MM/yyyy", loc)
         val sb = StringBuilder("\uFEFF")
@@ -144,7 +144,7 @@ object Report {
         val end = Calendar.getInstance().apply { timeInMillis = per.to; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
         val df = SimpleDateFormat("dd/MM/yyyy;HH:mm:ss", loc)
         val sb = StringBuilder("\uFEFFData;Ora;Bevanda;Categoria;Volume ml;Volume analcolico ml\r\n")
-        m.entries.filter { it.ts >= per.from && it.ts < end }.sortedBy { it.ts }.forEach { e ->
+        m.entries.filter { it.ts >= per.from && it.ts < end && it.ts <= System.currentTimeMillis() }.sortedBy { it.ts }.forEach { e ->
             sb.append(df.format(Date(e.ts))).append(';').append(csvText(e.label)).append(';').append(csvText(e.drink.label)).append(';').append(e.ml).append(';').append(e.eff).append("\r\n")
         }
         return File(ctx.cacheDir, "Acqua-bevute.csv").apply { writeText(sb.toString()) }
@@ -191,7 +191,7 @@ object Report {
         val df = SimpleDateFormat("d MMM yyyy", loc)
         cv.drawText(df.format(days.first()) + " - " + df.format(days.last()), 40f, 122f, p(col("#98CBFF"), 12f))
 
-        val labels = listOf("Media giornaliera", "Obiettivo", "Giorni in target", "Volume analcolico")
+        val labels = listOf("Media analcolica", "Obiettivo attuale", "Giorni a obiettivo", "Volume analcolico")
         val values = listOf(litri(avg) + " L", litri(goal) + " L", "$hit/$n", litri(total) + " L")
         val cw = (W - 80 - 36) / 4f
         for (k in 0..3) {

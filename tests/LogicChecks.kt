@@ -22,6 +22,11 @@ fun main() {
     verify("unknown product not guessed", DrinkCatalog.parse("ho bevuto 500 ml di prodotto ignoto") == null)
     verify("negated named drink", DrinkCatalog.parse("non ho bevuto 500 ml di Coca-Cola Zero") == null)
     verify("alternatives not both registered", DrinkCatalog.parse("ho bevuto 500 ml di Coca-Cola Zero o 250 ml di Schweppes al limone") == null)
+    verify("drink shares 95 + 5", AnalyticsRules.percentShares(listOf(6350,330)) == listOf(95,5))
+    verify("three shares", AnalyticsRules.percentShares(listOf(1,1,1)).sum() == 100)
+    verify("no volume", AnalyticsRules.percentShares(listOf(0,0)) == listOf(0,0))
+    verify("zero share stays zero", AnalyticsRules.percentShares(listOf(0,1,2)) == listOf(0,33,67))
+    verify("large volumes", AnalyticsRules.percentShares(listOf(Int.MAX_VALUE,Int.MAX_VALUE)) == listOf(50,50))
     verify("new category counted", HydrationScience.countedMl(500, 6) == 500)
     verify("unknown category excluded", HydrationScience.countedMl(500, DrinkCatalog.UNKNOWN) == 0)
     val photoId = "12345678-1234-1234-1234-123456789abc"

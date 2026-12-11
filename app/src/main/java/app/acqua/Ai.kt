@@ -39,6 +39,7 @@ object Ai {
                 } catch (e: ApiErr) {
                     codes += e.code
                     errs += md + ": " + e.message
+                    if (e.code == 401 || e.code == 403) throw Exception("Chiave API non valida o non autorizzata.")
                     if (e.code == 503 && attempt == 0) { Thread.sleep(1500); continue }
                     break
                 } catch (e: java.io.IOException) {

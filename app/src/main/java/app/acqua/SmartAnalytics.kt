@@ -77,10 +77,10 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
                 }
             }
         }
-        Text("Intensità rispetto al target storico; celle neutre senza registrazioni.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        Text("Più intenso è il colore, più sei vicino all’obiettivo del giorno.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         HorizontalDivider()
         Text(selectedDay.format(DateTimeFormatter.ofPattern("EEEE d MMMM",Locale.ITALY)).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold)
-        Text("${dayEntries.sumOf { it.eff }} ml analcolici · ${dayEntries.size} registrazioni", color = cs.onSurfaceVariant)
+        Text("${dayEntries.sumOf { it.eff }} ml per l’obiettivo · ${dayEntries.size} registrazioni", color = cs.onSurfaceVariant)
         dayEntries.forEach { e ->
             Row(Modifier.fillMaxWidth().clickable { editing = e }.padding(vertical=5.dp)) {
                 Text(e.label, Modifier.weight(1f)); Text("${e.ml} ml")
@@ -104,18 +104,18 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
     Sect("Confronto · $range giorni completi") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Periodo recente", color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                Text("Ultimi $range giorni", color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 Text("${current.dailyMean} ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${current.recordedDays}/$range con registrazioni", style = MaterialTheme.typography.bodySmall)
             }
             Column(Modifier.weight(1f)) {
-                Text("Periodo precedente", color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                Text("$range giorni precedenti", color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 Text("${previous.dailyMean} ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${previous.recordedDays}/$range con registrazioni", style = MaterialTheme.typography.bodySmall)
             }
         }
         Text(delta?.let { "Variazione del volume medio registrato: ${if(it>0) "+" else ""}$it%" } ?: "Dati insufficienti per il confronto percentuale.")
-        Text("Media per giorno di calendario: nessuna registrazione vale zero nel diario, non significa che non hai bevuto.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("Oggi è escluso dal confronto. I giorni senza dati valgono zero nella media del diario.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     Spacer(Modifier.height(16.dp))
     val recent = entries.filter { dayOf(it.ts) >= today.minusDays(range.toLong()) && dayOf(it.ts) < today }
@@ -131,7 +131,7 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
                 }
             }
         }
-        Text("Volume analcolico per fasce di tre ore nei giorni completi.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        Text("Bevande analcoliche per fasce di tre ore. Oggi escluso.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
     Spacer(Modifier.height(16.dp))
     var aiText by remember { mutableStateOf("") }

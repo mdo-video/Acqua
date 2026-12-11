@@ -108,6 +108,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
@@ -156,6 +157,7 @@ fun App(m: Model, a: MainActivity) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             var tab by rememberSaveable { mutableStateOf(0) }
             var edit by rememberSaveable { mutableStateOf(false) }
+            val tabState = rememberSaveableStateHolder()
             if (!m.profileDone || edit) {
                 Profile(m, first = !m.profileDone) { edit = false }
             } else {
@@ -180,11 +182,13 @@ fun App(m: Model, a: MainActivity) {
                     }
                 ) { pad ->
                     Box(Modifier.padding(pad)) {
-                        when (tab) {
-                            0 -> Today(m, a)
-                            1 -> History(m, a)
-                            2 -> Assistant(m, a)
-                            else -> Options(m, a) { edit = true }
+                        tabState.SaveableStateProvider(tab) {
+                            when (tab) {
+                                0 -> Today(m, a)
+                                1 -> History(m, a)
+                                2 -> Assistant(m, a)
+                                else -> Options(m, a) { edit = true }
+                            }
                         }
                     }
                 }
@@ -662,7 +666,7 @@ fun History(m: Model, a: MainActivity) {
         val totalMl = periodEntries.sumOf { it.ml }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile("Media analcolica", if (counted == 0) "—" else "${effectiveMl / nDays} ml", Modifier.weight(1f))
-            MetricTile("Giorni a obiettivo", if (counted == 0) "—" else "$goalDays/$nDays", Modifier.weight(1f))
+            MetricTile("Obiettivi raggiunti", if (counted == 0) "—" else "$goalDays/$nDays", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile("Totale bevuto", "${litri(totalMl)} L", Modifier.weight(1f))
@@ -670,20 +674,9 @@ fun History(m: Model, a: MainActivity) {
         }
         Spacer(Modifier.height(16.dp))
         DrinkBreakdown(periodEntries, range)
-        Spacer(Modifier.height(16.dp))
         SmartAnalytics(m, a, range)
         BadgesSection(m)
     }
-}
-
-/** Largest remainder allocation: integer labels add up to exactly 100. */
-private fun drinkShares(volumes: List<Int>): List<Int> {
-    val total = volumes.sumOf { it.toLong() }
-    if (total <= 0L) return volumes.map { 0 }
-    val shares = volumes.map { (it.toLong() * 100 / total).toInt() }.toMutableList()
-    val order = volumes.indices.sortedByDescending { volumes[it].toLong() * 100 % total }
-    order.take(100 - shares.sum()).forEach { shares[it]++ }
-    return shares
 }
 
 @Composable
@@ -694,7 +687,7 @@ private fun DrinkBreakdown(entries: List<Entry>, range: Int) {
         .sortedWith(compareByDescending<Map.Entry<Int, List<Entry>>> { it.value.sumOf { e -> e.ml } }.thenBy { it.key })
     val volumes = groups.map { it.value.sumOf { e -> e.ml } }
     val total = volumes.sum()
-    val shares = drinkShares(volumes)
+    val shares = AnalyticsRules.percentShares(volumes)
     val effective = entries.sumOf { it.eff }
     var expanded by rememberSaveable(range) { mutableStateOf<Int?>(null) }
     val palette = listOf(cs.primary, Color(0xFF66A889), Color(0xFFAA8767), Color(0xFFF2BE5E),

@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
             val drinks = DrinkCatalog.parse(text)
             if (drinks != null) {
                 model.pendingActions = drinks.map { d -> JSONObject().put("type", "add").put("ml", d.ml).put("drink", DRINKS[d.kind].key).put("product", d.name) }
-                model.addMsg(false, "Ho riconosciuto " + drinks.size + " bevande. Controlla e conferma la registrazione.")
+                model.addMsg(false, if (drinks.size == 1) "Ho riconosciuto una bevanda. Controlla e conferma." else "Ho riconosciuto ${drinks.size} bevande. Controlla e conferma.")
                 return
             }
             val local = LocalCommand.parse(text)
@@ -352,7 +352,7 @@ class MainActivity : ComponentActivity() {
         val notes = actions.map { o ->
             try {
                 runAction(o) ?: when(o.optString("type")) {
-                    "add" -> "Registrati ${o.optInt("ml")} ml di ${DrinkCatalog.cleanName(o.optString("product")) ?: DRINKS[drinkIndex(o.optString("drink", "acqua"))].label}."
+                    "add" -> "Registrati ${o.optInt("ml")} ml di ${DrinkCatalog.cleanName(o.optString("product")) ?: DRINKS[drinkIndex(o.optString("drink", "sconosciuto"))].label}."
                     "set_goal" -> "Obiettivo aggiornato a ${model.goalMl} ml."
                     "remove_last" -> "Ultima bevuta rimossa."
                     "set_profile" -> "Profilo aggiornato; obiettivo invariato."
@@ -377,11 +377,11 @@ class MainActivity : ComponentActivity() {
                 val ml = o.optInt("ml", 0)
                 if (ml !in 1..5000) return "Quantità non valida (massimo 5000 ml per volta)."
                 val ago = o.optInt("minutes_ago", 0).coerceIn(0, 1440)
-                add(ml, System.currentTimeMillis() - ago * 60_000L, drinkIndex(o.optString("drink", "acqua")), DrinkCatalog.cleanName(o.optString("product")))
+                add(ml, System.currentTimeMillis() - ago * 60_000L, drinkIndex(o.optString("drink", "sconosciuto")), DrinkCatalog.cleanName(o.optString("product")))
             }
             "remove_last" -> {
                 val s = startOfDay(System.currentTimeMillis())
-                val e = m.entries.filter { it.ts >= s }.maxByOrNull { it.ts } ?: return "Nessuna bevuta di oggi da annullare."
+                val e = m.entries.filter { it.ts in s..System.currentTimeMillis() }.maxByOrNull { it.ts } ?: return "Nessuna bevuta di oggi da annullare."
                 remove(e)
             }
             "clear_today" -> {
@@ -423,14 +423,14 @@ class MainActivity : ComponentActivity() {
             "propose_add" -> {
                 val ml = o.optInt("ml", 0)
                 if (ml !in 1..5000) return "Quantità non valida."
-                m.proposal = Model.Proposal(ml, drinkIndex(o.optString("drink", "acqua")), DrinkCatalog.cleanName(o.optString("product")))
+                m.proposal = Model.Proposal(ml, drinkIndex(o.optString("drink", "sconosciuto")), DrinkCatalog.cleanName(o.optString("product")))
             }
             "save_favorite" -> {
                 val nm = o.optString("name").trim().take(16)
                 val ml = o.optInt("ml", 0)
                 if (nm.isEmpty() || ml !in 20..5000) return "Preferito non valido."
                 if (m.favs.size >= 6 && m.favs.none { it.first.equals(nm, true) }) return "Hai già 6 preferiti: eliminane uno."
-                m.favs = m.favs.filter { !it.first.equals(nm, true) } + Favorite(nm, ml, drinkIndex(o.optString("drink", "acqua")))
+                m.favs = m.favs.filter { !it.first.equals(nm, true) } + Favorite(nm, ml, drinkIndex(o.optString("drink", "sconosciuto")))
                 m.save()
             }
             "remove_favorite" -> {

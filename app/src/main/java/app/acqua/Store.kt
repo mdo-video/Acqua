@@ -19,7 +19,7 @@ val DRINKS = listOf(
     Drink("te", "Tè o tisana", 1.0),
     Drink("caffe", "Caffè", 1.0),
     Drink("succo", "Succo", 1.0),
-    Drink("alcol", "Alcol", 0.0),
+    Drink("alcol", "Bevande alcoliche", 0.0),
     Drink("bibita", "Bibite", 1.0),
     Drink("zero", "Bibite zero", 1.0),
     Drink("latte", "Latte e bevande vegetali", 1.0),
@@ -151,11 +151,11 @@ class Model private constructor(c: Context) {
     } catch (e: Exception) {
         emptyList()
     }
-    private var lastGoal = p.getInt("goal", 2000)
+    private var lastGoal = p.getInt("goal", HydrationScience.DEFAULT_GOAL).coerceIn(1000, 6000)
     var theme by mutableStateOf(p.getInt("theme", 0))
     var weight by mutableStateOf(p.getInt("weight", 70))
     var activity by mutableStateOf(p.getInt("activity", 1).coerceIn(0, 2))
-    var goalMl by mutableStateOf(p.getInt("goal", 2000).coerceIn(1000, 6000))
+    var goalMl by mutableStateOf(p.getInt("goal", HydrationScience.DEFAULT_GOAL).coerceIn(1000, 6000))
     var profileDone by mutableStateOf(p.getBoolean("done", false))
     var startH by mutableStateOf(p.getInt("sh", 8).coerceIn(5, 22))
     var endH by mutableStateOf(p.getInt("eh", 22).coerceIn(startH + 1, 23))

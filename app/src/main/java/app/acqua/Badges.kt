@@ -28,7 +28,7 @@ object Badges {
 
     fun totals(m: Model): Map<String, Int> {
         val sf = fmt()
-        return m.entries.groupBy { sf.format(Date(it.ts)) }.mapValues { e -> e.value.sumOf { it.eff } }
+        return m.entries.filter { it.ts <= System.currentTimeMillis() }.groupBy { sf.format(Date(it.ts)) }.mapValues { e -> e.value.sumOf { it.eff } }
     }
 
     fun streak(m: Model): Int {
@@ -59,15 +59,15 @@ object Badges {
 
     fun medals(m: Model): List<Medal> {
         val b = best(m)
-        val tot = m.entries.sumOf { it.eff } / 1000
+        val tot = m.entries.filter { it.ts <= System.currentTimeMillis() }.sumOf { it.eff } / 1000
         return listOf(
             Medal("Primo traguardo", "Obiettivo raggiunto 1 giorno", b >= 1),
             Medal("3 giorni di fila", "Serie di 3 giorni", b >= 3),
             Medal("Settimana d'oro", "7 giorni di fila", b >= 7),
             Medal("Un mese di costanza", "30 giorni di fila", b >= 30),
-            Medal("50 litri", "50 L bevuti in totale", tot >= 50),
-            Medal("100 litri", "100 L bevuti in totale", tot >= 100),
-            Medal("500 litri", "500 L bevuti in totale", tot >= 500)
+            Medal("50 litri", "50 L analcolici registrati", tot >= 50),
+            Medal("100 litri", "100 L analcolici registrati", tot >= 100),
+            Medal("500 litri", "500 L analcolici registrati", tot >= 500)
         )
     }
 }

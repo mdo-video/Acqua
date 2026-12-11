@@ -99,7 +99,8 @@ fun HydrationCoachCard(m: Model, now: Long) {
                 Text("Fascia ${DailyContext.label(m, now).lowercase()} · %02d:00–%02d:00".format(window.start, window.end), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                 val delta = effective - expected
                 Text(when {
-                    maxOf(raw, effective) >= m.goalMl -> "Limite del piano raggiunto"
+                    effective >= m.goalMl -> "Obiettivo raggiunto"
+                    raw >= m.goalMl -> "Piano sospeso: volume totale già elevato"
                     delta < -150 -> "Indietro rispetto al piano, non una diagnosi di disidratazione"
                     delta > 100 -> "In anticipo sul ritmo previsto"
                     else -> "In linea con il ritmo previsto"
@@ -110,7 +111,7 @@ fun HydrationCoachCard(m: Model, now: Long) {
                         Text("$expected ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Registrati analcolici", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("Volume analcolico", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                         Text("$effective ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -118,7 +119,7 @@ fun HydrationCoachCard(m: Model, now: Long) {
                     Surface(color = cs.primaryContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Prossima opportunità", color = cs.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
+                                Text("Prossima bevuta suggerita", color = cs.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
                                 Text(if (first.at <= now + 60_000) "Adesso" else SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(first.at)),
                                     color = cs.onPrimaryContainer, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             }
@@ -138,14 +139,14 @@ fun HydrationCoachCard(m: Model, now: Long) {
                         }
                     }
                     if (planned.slots.size > 4) TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "Mostra meno" else "Tutte le ${planned.slots.size} opportunità")
+                        Text(if (expanded) "Mostra meno" else "Mostra tutte le ${planned.slots.size} bevute suggerite")
                     }
                     Text("Proiezione se segui il piano: ${effective + planned.slots.sumOf { it.ml }} ml analcolici. Non è una previsione fisiologica.",
                         color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Nessuna altra bevuta programmata in questa fascia. Segui la sete e le eventuali indicazioni del medico.", color = cs.onSurfaceVariant)
                 }
-                if (planned.unscheduledMl > 0) Text("${planned.unscheduledMl} ml del target non programmati: non occorre recuperarli a forza.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                if (planned.unscheduledMl > 0) Text("${planned.unscheduledMl} ml non inclusi nel piano: non forzare il recupero.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 Surface(shape = RoundedCornerShape(16.dp), color = cs.primary.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Previsione dalle abitudini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
