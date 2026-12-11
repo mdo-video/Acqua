@@ -44,6 +44,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ColumnScope
@@ -99,6 +100,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -177,40 +181,71 @@ fun App(m: Model, a: MainActivity) {
             var tab by rememberSaveable { mutableStateOf(0) }
             var edit by rememberSaveable { mutableStateOf(false) }
             val tabState = rememberSaveableStateHolder()
-            if (!m.profileDone || edit) {
-                Profile(m, first = !m.profileDone) { edit = false }
-            } else {
-                val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    bottomBar = {
-                        if (!imeOpen) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                            listOf(
-                                "Oggi" to Icons.Default.Home,
-                                "Storico" to Icons.Default.DateRange,
-                                "Assistente" to Icons.Default.Star,
-                                "Opzioni" to Icons.Default.Settings
-                            ).forEachIndexed { i, (t, ic) ->
-                                NavigationBarItem(
-                                    selected = tab == i, onClick = { tab = i },
-                                    icon = { Icon(ic, contentDescription = null) }, label = { Text(t) },
-                                    colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedTextColor = MaterialTheme.colorScheme.primary)
-                                )
-                            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val useRail = maxWidth >= 600.dp
+                if (!m.profileDone || edit) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+                            Profile(m, first = !m.profileDone) { edit = false }
                         }
                     }
-                ) { pad ->
-                    Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
-                      Box(Modifier.widthIn(max = 820.dp).fillMaxSize()) {
-                        tabState.SaveableStateProvider(tab) {
-                            when (tab) {
-                                0 -> Today(m, a)
-                                1 -> History(m, a)
-                                2 -> Assistant(m, a)
-                                else -> Options(m, a) { edit = true }
+                } else {
+                    val destinations = listOf(
+                        "Oggi" to Icons.Default.Home,
+                        "Storico" to Icons.Default.DateRange,
+                        "Assistente" to Icons.Default.Star,
+                        "Opzioni" to Icons.Default.Settings
+                    )
+                    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                    Scaffold(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        bottomBar = {
+                            if (!useRail && !imeOpen) NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp
+                            ) {
+                                destinations.forEachIndexed { i, (t, ic) ->
+                                    NavigationBarItem(
+                                        selected = tab == i, onClick = { tab = i },
+                                        icon = { Icon(ic, contentDescription = null) }, label = { Text(t) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary)
+                                    )
+                                }
                             }
                         }
-                      }
+                    ) { pad ->
+                        Row(Modifier.fillMaxSize().padding(pad)) {
+                            if (useRail && !imeOpen) {
+                                NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    windowInsets = WindowInsets(0, 0, 0, 0)) {
+                                    Spacer(Modifier.weight(1f))
+                                    destinations.forEachIndexed { i, (t, ic) ->
+                                        NavigationRailItem(selected = tab == i, onClick = { tab = i },
+                                            icon = { Icon(ic, contentDescription = null) },
+                                            label = { Text(t, maxLines = 1) },
+                                            colors = NavigationRailItemDefaults.colors(
+                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                selectedTextColor = MaterialTheme.colorScheme.primary))
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                                Box(Modifier.widthIn(max = if (tab == 2) 860.dp else 1280.dp).fillMaxSize()) {
+                                    tabState.SaveableStateProvider(tab) {
+                                        when (tab) {
+                                            0 -> Today(m, a)
+                                            1 -> History(m, a)
+                                            2 -> Assistant(m, a)
+                                            else -> Options(m, a) { edit = true }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -279,6 +314,40 @@ fun Profile(m: Model, first: Boolean, done: () -> Unit) {
     }
 }
 
+/** Compact screens keep one continuous scroll; wider windows get independent panes. */
+@Composable
+private fun AdaptivePanels(
+    spacing: Int = 14,
+    primary: @Composable ColumnScope.() -> Unit,
+    secondary: @Composable ColumnScope.() -> Unit
+) {
+    val compactScroll = rememberScrollState()
+    val firstScroll = rememberScrollState()
+    val secondScroll = rememberScrollState()
+    val state = rememberSaveableStateHolder()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= 680.dp) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(firstScroll).padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(spacing.dp)) {
+                    state.SaveableStateProvider("primary") { primary() }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(secondScroll).padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(spacing.dp)) {
+                    state.SaveableStateProvider("secondary") { secondary() }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(compactScroll).padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(spacing.dp)) {
+                state.SaveableStateProvider("primary") { primary() }
+                state.SaveableStateProvider("secondary") { secondary() }
+            }
+        }
+    }
+}
+
 @Composable
 fun Today(m: Model, a: MainActivity) {
     val cs = MaterialTheme.colorScheme
@@ -300,10 +369,7 @@ fun Today(m: Model, a: MainActivity) {
     var adding by remember { mutableStateOf(false) }
     val rawMl = todays.sumOf { it.ml }
     val remaining = (m.goalMl - done).coerceAtLeast(0)
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    AdaptivePanels(primary = {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Idratazione", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(Date(currentTime)).replaceFirstChar { it.uppercase() },
@@ -436,11 +502,13 @@ fun Today(m: Model, a: MainActivity) {
                 }
             }
         }
+    }, secondary = {
         ContextCard(m, currentTime)
         HydrationCoachCard(m, currentTime)
         TodayWeek(m, currentTime)
         StreakCard(m)
         WeatherCard(m)
+    })
         editing?.let { e ->
             EntryDialog(
                 initial = e, dayStart = s, onDismiss = { editing = null },
@@ -454,7 +522,6 @@ fun Today(m: Model, a: MainActivity) {
                 onSave = { ml, ts, k, name -> a.add(ml, ts, k, name); adding = false }
             )
         }
-    }
 }
 
 @Composable
@@ -605,7 +672,7 @@ fun History(m: Model, a: MainActivity) {
     val top = maxOf(1, m.goalMl, vals.max()).toFloat()
     // Giorno toccato nel grafico (-1 = nessuno); si riazzera cambiando periodo
     var sel by rememberSaveable { mutableStateOf(-1) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
+    AdaptivePanels(spacing = 0, primary = {
         Text("Statistiche", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Le tue abitudini di idratazione", color = cs.onSurfaceVariant)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -703,9 +770,10 @@ fun History(m: Model, a: MainActivity) {
         }
         Spacer(Modifier.height(16.dp))
         DrinkBreakdown(periodEntries, range)
+    }, secondary = {
         SmartAnalytics(m, a, range)
         BadgesSection(m)
-    }
+    })
 }
 
 @Composable
@@ -878,7 +946,10 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
     val tabs = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val pageState = rememberSaveableStateHolder()
-    LaunchedEffect(pager.settledPage) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth >= 760.dp
+    LaunchedEffect(pager.settledPage, wide) {
+        if (wide) return@LaunchedEffect
         val page = pager.settledPage
         val visible = tabs.layoutInfo.visibleItemsInfo.firstOrNull { it.index == page }
         if (visible == null || visible.offset < tabs.layoutInfo.viewportStartOffset ||
@@ -887,6 +958,7 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Text("Impostazioni", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp))
+        if (!wide) {
         LazyRow(state = tabs, modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -911,7 +983,29 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             Text("${pager.currentPage + 1}/${settingsLabels.size}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
         }
         HorizontalDivider(color = cs.outlineVariant)
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
+        }
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            if (wide) {
+                Column(Modifier.width(224.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    settingsLabels.forEachIndexed { index, label ->
+                        val active = pager.currentPage == index
+                        Surface(shape = MaterialTheme.shapes.medium,
+                            color = if (active) cs.primaryContainer else cs.surfaceContainer,
+                            contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                                .clickable(role = Role.Tab) { scope.launch { pager.animateScrollToPage(index) } }
+                                .semantics { selected = active }) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(settingsDescriptions[index], style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxHeight(),
             verticalAlignment = Alignment.Top, userScrollEnabled = true) { section ->
           pageState.SaveableStateProvider(section) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
@@ -1144,6 +1238,8 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
             }
           }
         }
+        }
+    }
     }
 }
 
