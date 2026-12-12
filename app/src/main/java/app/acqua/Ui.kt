@@ -152,33 +152,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF00639B), onPrimary = Color.White,
-    primaryContainer = Color(0xFFCDE5FF), onPrimaryContainer = Color(0xFF001D32),
-    background = Color(0xFFF3F7FA), surface = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF1A1C1E), onSurface = Color(0xFF1A1C1E),
-    secondary = Color(0xFF486578), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD3E8F4), onSecondaryContainer = Color(0xFF163344),
-    tertiary = Color(0xFF236B68), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFB7ECE5), onTertiaryContainer = Color(0xFF00201F),
-    surfaceVariant = Color(0xFFDEE7EE), onSurfaceVariant = Color(0xFF414C55),
-    outline = Color(0xFF727F89), outlineVariant = Color(0xFFCDD8E0),
-    surfaceContainer = Color(0xFFFFFFFF)
-)
-private val Dark = darkColorScheme(
-    primary = Color(0xFF79D4FF), onPrimary = Color(0xFF003354),
-    primaryContainer = Color(0xFF183D60), onPrimaryContainer = Color(0xFFCDE5FF),
-    background = Color(0xFF09131F), surface = Color(0xFF142434),
-    onBackground = Color(0xFFE2E2E6), onSurface = Color(0xFFE2E2E6),
-    secondary = Color(0xFFACCBDD), onSecondary = Color(0xFF193544),
-    secondaryContainer = Color(0xFF294555), onSecondaryContainer = Color(0xFFD3E8F4),
-    tertiary = Color(0xFF9BD6D0), onTertiary = Color(0xFF003735),
-    tertiaryContainer = Color(0xFF134F4D), onTertiaryContainer = Color(0xFFB7ECE5),
-    surfaceVariant = Color(0xFF24384B), onSurfaceVariant = Color(0xFFB8C6D5),
-    outline = Color(0xFF8293A0), outlineVariant = Color(0xFF2D4357),
-    surfaceContainer = Color(0xFF172A3C)
-)
-
 @Composable
 private fun AcquaSymbol(name: String, tint: Color, modifier: Modifier = Modifier.size(24.dp)) {
     Canvas(modifier) {
@@ -224,7 +197,7 @@ private fun AcquaBottomBar(tab: Int, onTab: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val labels = listOf("Oggi","Storico","Assistente","Opzioni")
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 7.dp)) {
-        Surface(shape = RoundedCornerShape(26.dp), color = cs.surfaceContainer,
+        Surface(shape = RoundedCornerShape(FluidDesign.navigation), color = cs.surfaceContainer,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha=.65f)), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 labels.forEachIndexed { index, label ->
@@ -263,9 +236,8 @@ private fun SettingsRow(symbol: String, label: String, value: String? = null, on
 @Composable
 fun App(m: Model, a: MainActivity) {
     val dark = when (m.theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    MaterialTheme(colorScheme = if (dark) Dark else Light,
-        shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
-            medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp))) {
+    MaterialTheme(colorScheme = if (dark) FluidDesign.dark else FluidDesign.light,
+        shapes = FluidDesign.shapes) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             var tab by rememberSaveable { mutableStateOf(0) }
             var edit by rememberSaveable { mutableStateOf(false) }
@@ -520,7 +492,8 @@ fun Today(m: Model, a: MainActivity) {
         }
         if (m.notify) {
             val paused = m.snoozeUntil > currentTime
-            Surface(shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(FluidDesign.card), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = .55f))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -594,7 +567,8 @@ fun Today(m: Model, a: MainActivity) {
 @Composable
 private fun MetricTile(label: String, value: String, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = cs.primary.copy(alpha = 0.08f)) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(FluidDesign.card), color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = .55f))) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -948,7 +922,8 @@ fun Sect(title: String, content: @Composable ColumnScope.() -> Unit) {
             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 2.dp)
         )
         Surface(
-            shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(FluidDesign.card), color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
