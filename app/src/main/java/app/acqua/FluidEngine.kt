@@ -16,7 +16,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -34,11 +33,10 @@ internal object FluidEngine {
         val cs = MaterialTheme.colorScheme
         val dark = cs.background == FluidDesign.dark.background
         val shape = RoundedCornerShape(radius)
-        val upper = lerp(cs.surfaceContainer, cs.primary, if(dark) .065f else .025f)
+        val upper = lerp(cs.surfaceContainer, cs.primary, if(dark) (if(hero) .095f else .065f) else (if(hero) .045f else .025f))
         val lower = lerp(cs.surfaceContainer, cs.background, if(dark) .26f else .13f)
         Box(modifier.clip(shape).background(Brush.linearGradient(listOf(upper,lower)))
             .border(1.dp, Brush.linearGradient(listOf(cs.outlineVariant,cs.outlineVariant.copy(alpha=.45f))),shape)) {
-            if(hero) Waves(Modifier.matchParentSize(),cs.primary,dark)
             content()
         }
     }
@@ -55,26 +53,6 @@ internal object FluidEngine {
                 Text(label,Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelMedium,
                     textAlign=TextAlign.Center,fontWeight=FontWeight.Medium)
             }
-        }
-    }
-
-    @Composable
-    private fun Waves(modifier: Modifier, accent: Color, dark: Boolean) {
-        Canvas(modifier) {
-            val w=size.width; val h=size.height
-            val wave=Path().apply {
-                moveTo(0f,h*.80f)
-                cubicTo(w*.16f,h*.64f,w*.24f,h*.99f,w*.45f,h*.91f)
-                cubicTo(w*.66f,h*.69f,w*.73f,h*1.04f,w,h*.85f)
-                lineTo(w,h);lineTo(0f,h);close()
-            }
-            drawPath(wave,Brush.verticalGradient(listOf(accent.copy(alpha=0f),accent.copy(alpha=if(dark) .26f else .13f)),startY=h*.66f,endY=h))
-            val ridge=Path().apply {
-                moveTo(0f,h*.80f)
-                cubicTo(w*.16f,h*.64f,w*.24f,h*.99f,w*.45f,h*.91f)
-                cubicTo(w*.66f,h*.69f,w*.73f,h*1.04f,w,h*.85f)
-            }
-            drawPath(ridge,accent.copy(alpha=if(dark) .26f else .15f),style=Stroke(width=1.dp.toPx()))
         }
     }
 
