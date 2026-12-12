@@ -197,18 +197,19 @@ private fun AcquaBottomBar(tab: Int, onTab: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val labels = listOf("Oggi","Storico","Assistente","Opzioni")
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 7.dp)) {
-        Surface(shape = RoundedCornerShape(FluidDesign.navigation), color = cs.surfaceContainer,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha=.65f)), modifier = Modifier.fillMaxWidth()) {
+        FluidEngine.Panel(Modifier.fillMaxWidth(),radius=FluidDesign.navigation) {
             Row(Modifier.fillMaxWidth().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 labels.forEachIndexed { index, label ->
                     val active = tab == index
                     val tint = if(active) cs.primary else cs.onSurfaceVariant
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(21.dp))
-                        .background(if(active) cs.primaryContainer else Color.Transparent)
                         .clickable(role=Role.Tab) { onTab(index) }.semantics { selected=active }
                         .heightIn(min=56.dp).padding(vertical=7.dp),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        AcquaSymbol(navSymbols[index],tint,Modifier.size(24.dp))
+                        Box(Modifier.width(52.dp).height(28.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if(active) cs.primaryContainer else Color.Transparent),contentAlignment=Alignment.Center) {
+                            AcquaSymbol(navSymbols[index],tint,Modifier.size(23.dp))
+                        }
                         Text(label,style=MaterialTheme.typography.labelSmall,color=tint,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
                     }
                 }
@@ -221,8 +222,7 @@ private fun AcquaBottomBar(tab: Int, onTab: (Int) -> Unit) {
 private fun SettingsRow(symbol: String, label: String, value: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     val cs=MaterialTheme.colorScheme
     val shape=MaterialTheme.shapes.large
-    Surface(shape=shape,color=cs.surfaceContainer,border=BorderStroke(1.dp,cs.outlineVariant.copy(alpha=.45f)),
-        modifier=Modifier.fillMaxWidth().then(if(onClick!=null) Modifier.clip(shape).clickable { onClick() } else Modifier)) {
+    FluidEngine.Panel(Modifier.fillMaxWidth().then(if(onClick!=null) Modifier.clip(shape).clickable { onClick() } else Modifier),radius=18.dp) {
         Row(Modifier.heightIn(min=58.dp).padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(35.dp).clip(RoundedCornerShape(11.dp)).background(cs.primaryContainer),contentAlignment=Alignment.Center) { AcquaSymbol(symbol,cs.primary,Modifier.size(21.dp)) }
             Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium)
@@ -417,45 +417,77 @@ fun Today(m: Model, a: MainActivity) {
     var adding by remember { mutableStateOf(false) }
     val rawMl = todays.sumOf { it.ml }
     val remaining = (m.goalMl - done).coerceAtLeast(0)
+    var showToday by rememberSaveable { mutableStateOf(false) }
     AdaptivePanels(primary = {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) { AcquaSymbol("drop",cs.primary,Modifier.size(27.dp)); Text("Acqua", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
             Text(SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(Date(currentTime)).replaceFirstChar { it.uppercase() },
                 color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
-        Surface(shape=MaterialTheme.shapes.extraLarge,color=cs.surfaceContainer,border=BorderStroke(1.dp,cs.outlineVariant),modifier=Modifier.fillMaxWidth()) {
-            Row(Modifier.background(Brush.linearGradient(listOf(cs.surfaceContainer,cs.primaryContainer.copy(alpha=.55f)))).padding(14.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
-                    Box(Modifier.size(130.dp),contentAlignment=Alignment.Center) {
-                        CircularProgressIndicator(progress={prog},modifier=Modifier.fillMaxSize(),strokeWidth=8.dp,color=cs.primary,trackColor=cs.outlineVariant,strokeCap=StrokeCap.Round)
-                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
+        FluidEngine.Panel(Modifier.fillMaxWidth(),radius=24.dp,hero=true) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
+                val ringSize = (maxWidth * .42f).coerceIn(96.dp,154.dp)
+                Row(Modifier.fillMaxWidth().heightIn(min=ringSize+8.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    FluidEngine.Ring(prog,Modifier.size(ringSize)) {
+                        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)) {
                             AcquaSymbol("drop",cs.primary,Modifier.size(20.dp))
-                            Text("$done ml",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,maxLines=1)
+                            Text(java.text.NumberFormat.getIntegerInstance(Locale.ITALY).format(done)+" ml",
+                                style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,maxLines=1)
                             Text("di ${m.goalMl} ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
                         }
                     }
-                }
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("Obiettivo giornaliero",style=MaterialTheme.typography.labelMedium,color=cs.onSurfaceVariant)
-                    Text("${done*100/m.goalMl}%",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
-                    LinearProgressIndicator(progress={prog},modifier=Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),color=cs.primary,trackColor=cs.outlineVariant)
-                    Text(if(remaining==0) "Obiettivo raggiunto" else "Mancano $remaining ml",style=MaterialTheme.typography.labelMedium,color=cs.onSurfaceVariant)
-                    if(rawMl!=done) Text("Totale: $rawMl ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
+                    Box(Modifier.width(1.dp).height(ringSize*.7f).background(cs.outlineVariant))
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Obiettivo giornaliero",style=MaterialTheme.typography.labelMedium,color=cs.onSurfaceVariant)
+                        Text("${done*100/m.goalMl}%",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+                        FluidEngine.Meter(prog,Modifier.fillMaxWidth())
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.primary.copy(alpha=.10f)).padding(8.dp)) {
+                            Text(if(remaining==0) "Obiettivo raggiunto" else "Mancano $remaining ml",style=MaterialTheme.typography.labelMedium)
+                        }
+                        if(rawMl!=done) Text("Totale: $rawMl ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
+                    }
                 }
             }
         }
         Text("Aggiungi una bevanda",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
             listOf(250,500,750,0).forEachIndexed { index, ml ->
-                Surface(shape=MaterialTheme.shapes.large,color=cs.surfaceContainer,border=BorderStroke(1.dp,cs.outlineVariant.copy(alpha=.5f)),
-                    modifier=Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable { if(ml==0) adding=true else a.add(ml) }) {
+                FluidEngine.Panel(Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable { if(ml==0) adding=true else a.add(ml) },radius=16.dp) {
                     Column(Modifier.heightIn(min=72.dp).padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         AcquaSymbol(listOf("glass","bottle","drop","more")[index],cs.onSurfaceVariant)
                         Text(if(ml==0) "Altro" else "+$ml ml",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Medium,maxLines=1)
                     }
                 }
             }
+        }
+        FluidEngine.Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { showToday=!showToday },radius=18.dp) {
+            Row(Modifier.fillMaxWidth().heightIn(min=58.dp).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(cs.primaryContainer),contentAlignment=Alignment.Center) {
+                    AcquaSymbol("history",cs.primary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Oggi",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                    Text("${todays.size} registrazioni · $rawMl ml",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
+                }
+                Text(if(showToday) "⌄" else "›",style=MaterialTheme.typography.headlineSmall,color=cs.onSurfaceVariant)
+            }
+        }
+        if (showToday) {
+            if(todays.isEmpty()) Text("Nessuna bevuta registrata oggi.",color=cs.onSurfaceVariant)
+            todays.sortedByDescending { it.ts }.forEach { e ->
+                FluidEngine.Panel(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { editing=e },radius=16.dp) {
+                    Row(Modifier.padding(start=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical=10.dp)) {
+                            Text("${e.ml} ml",fontWeight=FontWeight.SemiBold)
+                            Text(e.label,color=cs.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                        }
+                        Text(hm.format(Date(e.ts)),color=cs.onSurfaceVariant)
+                        IconButton(onClick={a.remove(e)}) { Icon(Icons.Default.Delete,"Elimina") }
+                    }
+                }
+            }
+            TextButton(onClick={adding=true}) { Text("Registra a un altro orario") }
         }
         if (m.favs.isNotEmpty()) {
             Text("Preferiti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -516,29 +548,6 @@ fun Today(m: Model, a: MainActivity) {
                             }
                         }
                     }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Bevute di oggi · ${todays.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = { adding = true }) { Text("Altro orario") }
-        }
-        if (todays.isEmpty()) Text("Nessuna bevuta registrata oggi.", color = cs.onSurfaceVariant)
-        todays.sortedByDescending { it.ts }.forEach { e ->
-            Surface(
-                shape = RoundedCornerShape(12.dp), color = cs.surfaceContainer,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            ) {
-                Row(
-                    Modifier.clickable { editing = e }.padding(start = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                        Text("${e.ml} ml", fontWeight = FontWeight.SemiBold)
-                        Text(e.label, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Text(hm.format(Date(e.ts)), color = cs.onSurfaceVariant)
-                    IconButton(onClick = { a.remove(e) }) { Icon(Icons.Default.Delete, contentDescription = "Elimina") }
                 }
             }
         }
@@ -921,11 +930,7 @@ fun Sect(title: String, content: @Composable ColumnScope.() -> Unit) {
             title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 2.dp)
         )
-        Surface(
-            shape = RoundedCornerShape(FluidDesign.card), color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        FluidEngine.Panel(Modifier.fillMaxWidth(),radius=FluidDesign.card) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
         }
     }
