@@ -17,6 +17,7 @@ android {
         versionName = "1.0.$vc"
         buildConfigField("String", "GH_REPO", "\"$repo\"")
     }
+    sourceSets.getByName("main").java.srcDir(rootProject.file("design-system/compose"))
     buildFeatures { compose = true; buildConfig = true }
     val ksPath = System.getenv("KS_FILE") ?: if (file("release.jks").isFile) "release.jks" else "acqua-fixed.jks"
     val ksPass = System.getenv("KS_PASS") ?: System.getenv("KEYSTORE_PASSWORD")
