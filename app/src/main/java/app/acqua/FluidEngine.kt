@@ -3,9 +3,11 @@ package app.acqua
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +21,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /** Render-driven primitives. Static gradients only, native text/layout and accessibility. */
@@ -35,6 +40,21 @@ internal object FluidEngine {
             .border(1.dp, Brush.linearGradient(listOf(cs.outlineVariant,cs.outlineVariant.copy(alpha=.45f))),shape)) {
             if(hero) Waves(Modifier.matchParentSize(),cs.primary,dark)
             content()
+        }
+    }
+
+    /** Always center against the full tile width, not the intrinsic label width. */
+    @Composable
+    fun ActionTile(label: String, modifier: Modifier = Modifier, onClick: () -> Unit,
+                   icon: @Composable () -> Unit) {
+        Panel(modifier.clip(RoundedCornerShape(16.dp)).clickable(role=Role.Button,onClick=onClick),radius=16.dp) {
+            Column(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(horizontal=3.dp,vertical=9.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                Box(Modifier.size(24.dp),contentAlignment=Alignment.Center) { icon() }
+                Spacer(Modifier.height(5.dp))
+                Text(label,Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelMedium,
+                    textAlign=TextAlign.Center,fontWeight=FontWeight.Medium)
+            }
         }
     }
 

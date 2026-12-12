@@ -426,7 +426,7 @@ fun Today(m: Model, a: MainActivity) {
         }
         FluidEngine.Panel(Modifier.fillMaxWidth(),radius=24.dp,hero=true) {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
-                val ringSize = (maxWidth * .42f).coerceIn(96.dp,154.dp)
+                val ringSize = (maxWidth * .37f).coerceIn(76.dp,144.dp)
                 Row(Modifier.fillMaxWidth().heightIn(min=ringSize+8.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     FluidEngine.Ring(prog,Modifier.size(ringSize)) {
@@ -434,7 +434,7 @@ fun Today(m: Model, a: MainActivity) {
                             AcquaSymbol("drop",cs.primary,Modifier.size(20.dp))
                             Text(java.text.NumberFormat.getIntegerInstance(Locale.ITALY).format(done)+" ml",
                                 style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,maxLines=1)
-                            Text("di ${m.goalMl} ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
+                            Text("di "+java.text.NumberFormat.getIntegerInstance(Locale.ITALY).format(m.goalMl)+" ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
                         }
                     }
                     Box(Modifier.width(1.dp).height(ringSize*.7f).background(cs.outlineVariant))
@@ -451,12 +451,17 @@ fun Today(m: Model, a: MainActivity) {
             }
         }
         Text("Aggiungi una bevanda",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-            listOf(250,500,750,0).forEachIndexed { index, ml ->
-                FluidEngine.Panel(Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable { if(ml==0) adding=true else a.add(ml) },radius=16.dp) {
-                    Column(Modifier.heightIn(min=72.dp).padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        AcquaSymbol(listOf("glass","bottle","drop","more")[index],cs.onSurfaceVariant)
-                        Text(if(ml==0) "Altro" else "+$ml ml",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Medium,maxLines=1)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val perRow=if(maxWidth<270.dp || LocalDensity.current.fontScale>1.3f) 2 else 4
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                listOf(250,500,750,0).mapIndexed { index, ml -> index to ml }.chunked(perRow).forEach { items ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        items.forEach { (index,ml) ->
+                            FluidEngine.ActionTile(label=if(ml==0) "Altro" else "+$ml ml",
+                                modifier=Modifier.weight(1f),onClick={if(ml==0) adding=true else a.add(ml)}) {
+                                AcquaSymbol(listOf("glass","bottle","drop","more")[index],cs.onSurfaceVariant,Modifier.size(22.dp))
+                            }
+                        }
                     }
                 }
             }
