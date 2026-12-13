@@ -583,11 +583,10 @@ fun Today(m: Model, a: MainActivity) {
 @Composable
 private fun MetricTile(label: String, value: String, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Surface(modifier = modifier, shape = RoundedCornerShape(FluidDesign.card), color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = .55f))) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FluidEngine.Panel(modifier = modifier, radius = FluidDesign.card) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -737,6 +736,9 @@ fun History(m: Model, a: MainActivity) {
                 FilterChip(selected = range == r, onClick = { range = r; sel = -1 }, label = { Text("$r giorni") })
             }
         }
+        FluidEngine.Panel(Modifier.fillMaxWidth().padding(top = 12.dp), radius = 22.dp, hero = true) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+        Text("Idratazione giornaliera", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Row(
             Modifier.fillMaxWidth().padding(top = 12.dp).height(166.dp),
             verticalAlignment = Alignment.Bottom
@@ -767,16 +769,15 @@ fun History(m: Model, a: MainActivity) {
                 }
             }
         }
+        }
+        }
         if (sel in days.indices) {
             val d = days[sel]
             val goalD = m.goalAt(d.time)
             val key = f.format(d)
             val dayEntries = byDay[key].orEmpty().sortedBy { it.ts }
             val hm = SimpleDateFormat("HH:mm", Locale.ITALY)
-            Surface(
-                shape = RoundedCornerShape(16.dp), color = cs.surfaceContainer,
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
-            ) {
+            FluidEngine.Panel(radius = 20.dp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         SimpleDateFormat("EEEE d MMMM", Locale.ITALY).format(d).replaceFirstChar { it.uppercase() },
@@ -1406,8 +1407,13 @@ fun Assistant(m: Model, a: MainActivity) {
                     Text("Registra una bevuta o chiedi informazioni sulla tua giornata.", color = cs.onSurfaceVariant,
                         textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
                     listOf("Quanto dovrei bere?", "Come sto andando oggi?", "Registra una bevuta").forEachIndexed { index, label ->
-                        OutlinedButton(onClick = { if(index == 2) text = "Ho bevuto " else a.askAi(label) },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)) { Text(label) }
+                        FluidEngine.Panel(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) { if(index == 2) text = "Ho bevuto " else a.askAi(label) }, radius = 18.dp) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AcquaSymbol(if(index == 2) navSymbols[0] else navSymbols[2], cs.primary, Modifier.size(24.dp))
+                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                Text("›", color = cs.primary, style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
                     }
                 }
             } else {
@@ -1437,10 +1443,12 @@ fun Assistant(m: Model, a: MainActivity) {
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                                 AssistantMark()
-                                Column(Modifier.weight(1f).padding(top=2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                FluidEngine.Panel(Modifier.weight(1f), radius = 20.dp) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("Acqua", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.primary)
                                     SelectionContainer { Text(t, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface) }
                                     TextButton(onClick = { copyMessage(t) }) { Text("Copia") }
+                                }
                                 }
                             }
                         }
@@ -1511,7 +1519,7 @@ fun Assistant(m: Model, a: MainActivity) {
             }
             Surface(color = cs.surface, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal=12.dp, vertical=8.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    Surface(shape=RoundedCornerShape(26.dp), color=cs.surfaceContainer, modifier=Modifier.fillMaxWidth()) {
+                    FluidEngine.Panel(Modifier.fillMaxWidth(), radius = 26.dp) {
                         Column(Modifier.padding(horizontal=10.dp, vertical=5.dp)) {
                             BasicTextField(value=text, onValueChange={text=it}, enabled=!m.aiBusy&&!pending,
                                 textStyle=MaterialTheme.typography.bodyLarge.copy(color=cs.onSurface),
