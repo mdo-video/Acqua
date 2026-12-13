@@ -1362,6 +1362,9 @@ fun Assistant(m: Model, a: MainActivity) {
         fun copyMessage(value: String) {
             val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Messaggio", value))
+            if (android.os.Build.VERSION.SDK_INT < 33) {
+                android.widget.Toast.makeText(context, "Messaggio copiato", android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
         editIndex?.let { idx ->
             AlertDialog(onDismissRequest = { editIndex = null }, title = { Text("Modifica messaggio") },
@@ -1380,10 +1383,11 @@ fun Assistant(m: Model, a: MainActivity) {
                 confirmButton = { TextButton(onClick = { zoomPhoto = null }) { Text("Chiudi") } })
         }
         val pending = m.proposal != null || m.pendingActions.isNotEmpty() || m.confirmClear
+        val hasFeedback = m.chatError != null || pending
         val ready = !m.aiBusy && !pending && (text.isNotBlank() || m.pendingPhotoId != null)
         fun send() { if (ready) { val msg = text.trim(); text = ""; a.askAi(msg) } }
-        LaunchedEffect(m.chat.size, m.aiBusy, pending, m.curId) {
-            val count = messages.size + if (m.aiBusy) 1 else 0
+        LaunchedEffect(m.chat.size, m.aiBusy, pending, m.curId, m.chatError) {
+            val count = messages.size + (if (m.aiBusy) 1 else 0) + (if (hasFeedback) 1 else 0)
             if (count > 0) list.animateScrollToItem(count - 1)
         }
         Column(Modifier.fillMaxSize().imePadding()) {
@@ -1398,7 +1402,7 @@ fun Assistant(m: Model, a: MainActivity) {
                 IconButton(onClick = { m.newChat(); text = "" }) { Icon(Icons.Default.Add, "Nuova chat") }
             }
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-            if (messages.isEmpty() && !m.aiBusy && !pending) {
+            if (messages.isEmpty() && !m.aiBusy && !hasFeedback) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     AssistantMark()
@@ -1454,57 +1458,61 @@ fun Assistant(m: Model, a: MainActivity) {
                         }
                     }
                     if (m.aiBusy) item { AssistantTyping() }
-                }
-            }
-            m.chatError?.let { error ->
-                Surface(shape = RoundedCornerShape(14.dp), color = cs.errorContainer,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("Messaggio non completato", fontWeight = FontWeight.SemiBold, color = cs.onErrorContainer)
-                        Text(error, style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
-                        TextButton(onClick = { a.retryChat() }, enabled = !m.aiBusy) { Text("Riprova") }
-                    }
-                }
-            }
-            m.proposal?.let { pml ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp), color = cs.primaryContainer,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-                ) {
-                    Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${pml.ml} ml · ${pml.productName ?: DRINKS[pml.kind].label}", Modifier.weight(1f))
-                        Button(
-                            onClick = { a.add(pml.ml, kind = pml.kind, productName = pml.productName); m.proposal = null; m.addMsg(false, "Registrati ${pml.ml} ml di ${pml.productName ?: DRINKS[pml.kind].label}.") },
-                            contentPadding = PaddingValues(horizontal = 14.dp)
-                        ) { Text("Registra") }
-                        TextButton(onClick = { m.proposal = null }) { Text("Ignora") }
-                    }
-                }
-            }
-            if (m.pendingActions.isNotEmpty()) {
-                Surface(shape = RoundedCornerShape(14.dp), color = cs.primaryContainer, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("Verifica prima di eseguire", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        m.pendingActions.forEach { action -> Text(actionSummary(action), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 3.dp)) }
-                        Row {
-                            Button(onClick = { a.confirmAiActions() }) { Text("Conferma") }
-                            TextButton(onClick = { m.pendingActions = emptyList() }) { Text("Annulla") }
+                    if (hasFeedback) item(key = "chat-feedback") {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            m.chatError?.let { error ->
+                                Surface(shape = RoundedCornerShape(14.dp), color = cs.errorContainer,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("Messaggio non completato", fontWeight = FontWeight.SemiBold, color = cs.onErrorContainer)
+                                        Text(error, style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
+                                        TextButton(onClick = { a.retryChat() }, enabled = !m.aiBusy) { Text("Riprova") }
+                                    }
+                                }
+                            }
+                            m.proposal?.let { pml ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp), color = cs.primaryContainer,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                                ) {
+                                    Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${pml.ml} ml · ${pml.productName ?: DRINKS[pml.kind].label}", Modifier.weight(1f))
+                                        Button(
+                                            onClick = { a.add(pml.ml, kind = pml.kind, productName = pml.productName); m.proposal = null; m.addMsg(false, "Registrati ${pml.ml} ml di ${pml.productName ?: DRINKS[pml.kind].label}.") },
+                                            contentPadding = PaddingValues(horizontal = 14.dp)
+                                        ) { Text("Registra") }
+                                        TextButton(onClick = { m.proposal = null }) { Text("Ignora") }
+                                    }
+                                }
+                            }
+                            if (m.pendingActions.isNotEmpty()) {
+                                Surface(shape = RoundedCornerShape(14.dp), color = cs.primaryContainer, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("Verifica prima di eseguire", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        m.pendingActions.forEach { action -> Text(actionSummary(action), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 3.dp)) }
+                                        Row {
+                                            Button(onClick = { a.confirmAiActions() }) { Text("Conferma") }
+                                            TextButton(onClick = { m.pendingActions = emptyList() }) { Text("Annulla") }
+                                        }
+                                    }
+                                }
+                            }
+                            if (m.confirmClear) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp), color = cs.errorContainer,
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                                ) {
+                                    Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Cancellare tutte le bevute di oggi?", Modifier.weight(1f), color = cs.onErrorContainer)
+                                        Button(
+                                            onClick = { a.clearToday() },
+                                            contentPadding = PaddingValues(horizontal = 14.dp)
+                                        ) { Text("Cancella") }
+                                        TextButton(onClick = { m.confirmClear = false }) { Text("Annulla") }
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-            }
-            if (m.confirmClear) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp), color = cs.errorContainer,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                ) {
-                    Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Cancellare tutte le bevute di oggi?", Modifier.weight(1f), color = cs.onErrorContainer)
-                        Button(
-                            onClick = { a.clearToday() },
-                            contentPadding = PaddingValues(horizontal = 14.dp)
-                        ) { Text("Cancella") }
-                        TextButton(onClick = { m.confirmClear = false }) { Text("Annulla") }
                     }
                 }
             }
@@ -1560,6 +1568,7 @@ fun Assistant(m: Model, a: MainActivity) {
 private fun ChatPhotoView(id: String, modifier: Modifier, large: Boolean = false) {
     val c = LocalContext.current.applicationContext
     val loaded by produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null, id, large) {
+        value = false to null
         value = true to withContext(Dispatchers.IO) { runCatching { ChatPhotos.read(c, id, if (large) 1600 else 480) }.getOrNull() }
     }
     val b = loaded.second

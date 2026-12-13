@@ -1,2 +1,6 @@
 # Render fidelity — Fluid Engine 1.1
 Reference: approved Acqua home (chat mockup) and settings render. Normalize to the available content width, not the artificial phone frame. Home: 3.6% horizontal margins, 2-column hero with circular gradient meter and vertical divider, soft water waves, four equal quick actions, a compact expandable daily summary, bottom navigation with icon-only selection pill. Native typography and real values, not baked-in screenshots. Settings retain all original controls and gestures; compact rows use the same gradient/border primitive. At narrower widths or larger font scaling content may wrap; actual device capture required for visual acceptance.
+
+
+## Chat — layout adattivo
+Le richieste fallite, le proposte e le conferme sono ora parte della lista scorrevole dei messaggi, anziché occupare uno spazio fisso sopra il compositore. In questo modo le azioni restano raggiungibili anche con più proposte o tastiera aperta. L'anteprima azzera lo stato precedente quando cambia l'allegato; aggiunto feedback di copia sui dispositivi prima di Android 13. Nessun cambiamento alle azioni, ai dati, al riconoscimento delle bevande o al servizio di background. Build e prova fisica di questo intervento da confermare.
