@@ -330,6 +330,10 @@ class MainActivity : ComponentActivity() {
                 model.addMsg(false, AssistantPolicy.intakeReply(model.goalMl))
                 return
             }
+            if (Regex("""^\d{1,3}\s+sors[oi](?:\s+(?:abbondanti|grandi|piccoli|normali))?\s*[.!]?$""", RegexOption.IGNORE_CASE).matches(text.trim())) {
+                model.addMsg(false, "Di quale bevanda e di quanti ml circa? Il volume di un sorso varia: indicami la quantità totale, poi potrai confermarla.")
+                return
+            }
             val drinks = DrinkCatalog.parse(text)
             if (drinks != null) {
                 model.pendingActions = drinks.map { d -> JSONObject().put("type", "add").put("ml", d.ml).put("drink", DRINKS[d.kind].key).put("product", d.name) }

@@ -2,10 +2,12 @@ package app.acqua
 
 import java.util.Locale
 
-/** Bound retry attempts and avoid replaying a request after a network failure. */
+/** Bound generation retries; never execute actions until user confirmation. */
 object AiRetryRules {
     enum class Decision { STOP, RETRY_SAME, NEXT_MODEL }
     const val MAX_ATTEMPTS = 3
+    const val TIMEOUT = -2
+    fun delayMs(attempts: Int): Long = 1500L * (1L shl (attempts - 1).coerceIn(0, 2))
     fun decision(code: Int, attempts: Int, repeated: Boolean): Decision {
         if (attempts >= MAX_ATTEMPTS) return Decision.STOP
         return when (code) {

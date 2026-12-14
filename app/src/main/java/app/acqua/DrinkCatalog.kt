@@ -43,7 +43,8 @@ object DrinkCatalog {
     /** Only explicit quantities and known products; unknowns use manual entry or confirmed AI. */
     fun parse(text: String): List<Serving>? {
         val input = text.trim()
-        if (!prefix.containsMatchIn(input) || '?' in input) return null
+        if ('?' in input) return null
+        // A bare, exact serving is a proposal, never an automatic registration.
         val chunks = prefix.replaceFirst(input, "").trimEnd('.', '!').split(separator)
         if (chunks.size !in 1..10 || Regex("\\s+o\\s+\\d", RegexOption.IGNORE_CASE).containsMatchIn(input)) return null
         return chunks.map { chunk ->

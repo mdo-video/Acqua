@@ -33,20 +33,29 @@ object Ai {
         var attempts = 0
         var modelIndex = 0
         var repeated = false
+        val started = android.os.SystemClock.elapsedRealtime()
         while (modelIndex < models.size && attempts < AiRetryRules.MAX_ATTEMPTS) {
             val md = models[modelIndex]
+            val remaining = 120_000L - (android.os.SystemClock.elapsedRealtime() - started)
+            if (remaining < 3_000L) break
             attempts++
             try {
-                return parse(call("https://generativelanguage.googleapis.com/v1beta/models/$md:generateContent", key, body))
+                return parse(call("https://generativelanguage.googleapis.com/v1beta/models/$md:generateContent", key, body, readMs = minOf(45_000L, remaining - 2_000L).toInt()))
             } catch (e: ApiErr) {
                 codes += e.code
                 when (AiRetryRules.decision(e.code, attempts, repeated)) {
                     AiRetryRules.Decision.STOP -> break
-                    AiRetryRules.Decision.RETRY_SAME -> { repeated = true; Thread.sleep(1500) }
-                    AiRetryRules.Decision.NEXT_MODEL -> { modelIndex++; repeated = false }
+                    AiRetryRules.Decision.RETRY_SAME -> { repeated = true; Thread.sleep(AiRetryRules.delayMs(attempts)) }
+                    AiRetryRules.Decision.NEXT_MODEL -> { modelIndex++; repeated = false; if (e.code != 404) Thread.sleep(AiRetryRules.delayMs(attempts)) }
                 }
+            } catch (e: java.net.SocketTimeoutException) {
+                codes += AiRetryRules.TIMEOUT
+                if (attempts >= AiRetryRules.MAX_ATTEMPTS) break
+                modelIndex++; repeated = false
+                Thread.sleep(AiRetryRules.delayMs(attempts))
             } catch (e: java.io.IOException) {
                 codes += 0
+                // Do not retry TLS, DNS or other ambiguous transport failures blindly.
                 break
             } catch (e: Exception) {
                 codes += CODE_BAD_RESPONSE
@@ -59,7 +68,9 @@ object Ai {
                 codes.any { it == 401 || it == 403 } -> "Chiave API non valida o non autorizzata."
                 codes.any { it == 400 } -> "Gemini ha rifiutato la richiesta. Controlla il modello o modifica il messaggio."
                 codes.all { it == 404 } && codes.isNotEmpty() -> "Modello Gemini non disponibile. Controlla le impostazioni."
-                codes.any { it == 503 || it == 0 } && codes.none { it == 429 } -> "Gemini non è raggiungibile o è sovraccarico. Riprova tra poco."
+                codes.lastOrNull() == AiRetryRules.TIMEOUT || codes.lastOrNull() == 504 -> "Gemini non ha risposto entro il tempo previsto. I tentativi automatici sono terminati. Tocca Riprova."
+                codes.lastOrNull() == 0 -> "Connessione a Gemini non riuscita. Controlla Internet, VPN o DNS e tocca Riprova."
+                codes.lastOrNull() in listOf(500, 502, 503) -> "Servizio Gemini temporaneamente non disponibile (HTTP ${codes.last()}). Tocca Riprova tra poco."
                 codes.isNotEmpty() && codes.all { it == CODE_BAD_RESPONSE } -> "Gemini ha dato una risposta vuota o bloccata. Prova a riformulare."
                 else -> "Gemini non disponibile ora (quota o sovraccarico). Riprova tra poco."
             }
@@ -113,11 +124,11 @@ object Ai {
 
     class ApiErr(val code: Int, msg: String) : Exception(msg)
 
-    private fun call(url: String, key: String, body: String, revision: String? = null): String {
+    private fun call(url: String, key: String, body: String, revision: String? = null, readMs: Int = 45_000): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = "POST"
-        c.connectTimeout = 10000
-        c.readTimeout = 20000
+        c.connectTimeout = minOf(10_000, readMs)
+        c.readTimeout = readMs
         try {
         c.setRequestProperty("Content-Type", "application/json")
         c.setRequestProperty("x-goog-api-key", key)
