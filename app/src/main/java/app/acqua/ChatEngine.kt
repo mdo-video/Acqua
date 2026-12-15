@@ -105,7 +105,13 @@ object ChatEngine {
         val local = AcquaLocalAi.active(context,hasPhoto)
         if (!local && (key.isBlank()||AcquaLocalAi.preferred(context))) {
             val reason=if(hasPhoto) "Il modello leggero MDO AI gestisce solo testo. Per le foto serve un modello Vision compatibile oppure il cloud scelto esplicitamente."
-            else "Configura MDO AI in Opzioni > App, autorizza Acqua e importa Gemma 3. Poi riprova."
+            else when(SharedMdoAi.state(context)){
+                SharedMdoAi.State.MISSING->"Configura MDO AI: installa l'app MDO AI dallo store."
+                SharedMdoAi.State.NOT_AUTHORIZED->"Configura MDO AI: apri Modello e abilita l'accesso per Acqua."
+                SharedMdoAi.State.MODEL_MISSING->"Configura MDO AI: importa il file Gemma 3 da 584 MB nella sezione Modello."
+                SharedMdoAi.State.UNAVAILABLE->"Configura MDO AI: collegamento locale non disponibile. Apri MDO AI e controlla il modello."
+                SharedMdoAi.State.READY->"Configura MDO AI: attiva Preferisci AI locale nelle impostazioni di Acqua."
+            }
             m.setChatState(id, ChatState(error = reason))
             return
         }

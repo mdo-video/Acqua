@@ -29,6 +29,12 @@ object AssistantPolicy {
     }
     fun isFollowUp(s: String): Boolean = normalized(s).trimEnd('?', '.', '!') in
         setOf("allora", "allor", "quindi", "in pratica", "per me", "e per me", "sì", "si")
+    fun sipFollowUp(text:String,lastReply:String):Boolean {
+        val question=lastReply.startsWith("Hai indicato ")&&lastReply.contains("Quanti ml hai bevuto in totale")||
+            lastReply.startsWith("Di quale bevanda e di quanti ml")||
+            lastReply.startsWith("Mi serve la quantità totale")
+        return question&&normalized(text).trimEnd('.','!','?') in setOf("si","sì","ok","va bene","certo","confermo")
+    }
     fun explicitGoal(s: String): Int? {
         val t=normalized(s)
         if(t.contains('?') || Regex("""\b(non|quanto|quanta|dovrei|consigli|se)\b""").containsMatchIn(t)) return null

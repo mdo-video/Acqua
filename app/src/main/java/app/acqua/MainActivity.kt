@@ -334,7 +334,12 @@ class MainActivity : ComponentActivity() {
             if(sips!=null){
                 val beverage=sips.groupValues[1].trim()
                 model.addMsg(false,if(beverage.isBlank()) "Di quale bevanda e di quanti ml circa? Il volume di un sorso varia: indicami la quantità totale."
-                else "Hai indicato $beverage. Quanti ml hai bevuto in totale, circa? Scrivi la quantità e la bevanda (ad esempio 50 ml di acqua), poi conferma.")
+                else "Hai indicato $beverage. Quanti ml hai bevuto in totale, circa? Scrivi la quantità in ml e la bevanda, poi conferma.")
+                return
+            }
+            val lastReply=model.chat.dropLast(1).lastOrNull()?.takeIf{!it.first}?.second.orEmpty()
+            if(AssistantPolicy.sipFollowUp(text,lastReply)){
+                model.addMsg(false,"Mi serve la quantità totale in ml e la bevanda per preparare la registrazione. Non ho ancora registrato nulla.")
                 return
             }
             val drinks = DrinkCatalog.parse(text)
@@ -343,7 +348,7 @@ class MainActivity : ComponentActivity() {
                 model.addMsg(false, if (drinks.size == 1) "Ho riconosciuto una bevanda. Controlla e conferma." else "Ho riconosciuto ${drinks.size} bevande. Controlla e conferma.")
                 return
             }
-            val local = LocalCommand.parse(text)
+            val local = LocalCommand.parse(text) ?: if(Regex("""^\d+(?:[,.]\d{1,3})?\s*(ml|cl|l|litri|litro)\s+(?:di\s+)?(?:acqua|tè|te|tisana|caffè|caffe|succo|alcol)\s*[.!]?$""",RegexOption.IGNORE_CASE).matches(text.trim())) LocalCommand.parse("registra "+text.trim()) else null
             if (local != null) {
                 model.proposal = Model.Proposal(local.ml, local.kind)
                 model.addMsg(false, "Confermi ${local.ml} ml di ${DRINKS[local.kind].label.lowercase()}?")
