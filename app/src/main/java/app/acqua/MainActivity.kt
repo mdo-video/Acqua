@@ -330,8 +330,11 @@ class MainActivity : ComponentActivity() {
                 model.addMsg(false, AssistantPolicy.intakeReply(model.goalMl))
                 return
             }
-            if (Regex("""^\d{1,3}\s+sors[oi](?:\s+(?:abbondanti|grandi|piccoli|normali))?\s*[.!]?$""", RegexOption.IGNORE_CASE).matches(text.trim())) {
-                model.addMsg(false, "Di quale bevanda e di quanti ml circa? Il volume di un sorso varia: indicami la quantità totale, poi potrai confermarla.")
+            val sips=Regex("""^(?:(?:ho bevuto|registra|aggiungi)\s+)?\d{1,3}\s+sors[oi](?:\s+(?:abbondanti|grandi|piccoli|normali))?(?:\s+d(?:i\s+|['’])(.+?))?\s*[.!]?$""", RegexOption.IGNORE_CASE).matchEntire(text.trim())
+            if(sips!=null){
+                val beverage=sips.groupValues[1].trim()
+                model.addMsg(false,if(beverage.isBlank()) "Di quale bevanda e di quanti ml circa? Il volume di un sorso varia: indicami la quantità totale."
+                else "Hai indicato $beverage. Quanti ml hai bevuto in totale, circa? Scrivi la quantità e la bevanda (ad esempio 50 ml di acqua), poi conferma.")
                 return
             }
             val drinks = DrinkCatalog.parse(text)

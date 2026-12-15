@@ -80,6 +80,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
@@ -242,7 +246,9 @@ fun App(m: Model, a: MainActivity) {
         shapes = FluidDesign.shapes) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             var tab by rememberSaveable { mutableStateOf(0) }
+            var optionsRequest by rememberSaveable { mutableStateOf(0) }
             var edit by rememberSaveable { mutableStateOf(false) }
+            BackHandler(enabled=tab!=0&&!edit&&m.profileDone) { tab=0 }
             val tabState = rememberSaveableStateHolder()
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val useRail = maxWidth >= 600.dp
@@ -263,11 +269,11 @@ fun App(m: Model, a: MainActivity) {
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
                         bottomBar = {
-                            if (!useRail && !imeOpen) AcquaBottomBar(tab) { tab = it }
+                            if (!useRail && (!imeOpen||tab==2)) AcquaBottomBar(tab) { tab = it }
                         }
                     ) { pad ->
                         Row(Modifier.fillMaxSize().padding(pad)) {
-                            if (useRail && !imeOpen) {
+                            if (useRail) {
                                 NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                     windowInsets = WindowInsets(0, 0, 0, 0)) {
                                     Spacer(Modifier.weight(1f))
@@ -289,8 +295,8 @@ fun App(m: Model, a: MainActivity) {
                                         when (tab) {
                                             0 -> Today(m, a)
                                             1 -> History(m, a)
-                                            2 -> Assistant(m, a)
-                                            else -> Options(m, a) { edit = true }
+                                            2 -> Assistant(m,a,onExit={tab=0},onConfigure={optionsRequest++;tab=3})
+                                            else -> Options(m,a,optionsRequest) { edit=true }
                                         }
                                     }
                                 }
@@ -994,11 +1000,12 @@ private val settingsDescriptions = listOf("Obiettivo, aspetto e meteo", "Notific
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
+fun Options(m: Model, a: MainActivity, aiRequest:Int=0, editProfile: () -> Unit) {
     val c = LocalContext.current
     val cs = MaterialTheme.colorScheme
     fun commit() { m.save(); Reminder.schedule(c) }
     val pager = rememberPagerState(pageCount = { settingsLabels.size })
+    LaunchedEffect(aiRequest){if(aiRequest>0)pager.scrollToPage(4)}
     val scope = rememberCoroutineScope()
     val pageState = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -1298,21 +1305,20 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
 }
 
 @Composable
-fun Assistant(m: Model, a: MainActivity) {
+fun Assistant(m: Model, a: MainActivity,onExit:()->Unit,onConfigure:()->Unit) {
     val cs = MaterialTheme.colorScheme
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = {
-            ModalDrawerSheet {
+    var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        if(drawerOpen)Dialog(onDismissRequest={drawerOpen=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(20.dp),contentAlignment=Alignment.Center){
+            FluidEngine.Panel(Modifier.widthIn(max=480.dp).fillMaxWidth().heightIn(max=maxHeight),radius=26.dp) {
                 Column(
-                    Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Chat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp))
+                    Row(verticalAlignment=Alignment.CenterVertically){Text("Conversazioni",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));IconButton(onClick={drawerOpen=false}){Icon(Icons.Default.Close,"Chiudi")}}
                     Button(
-                        onClick = { m.newChat(); scope.launch { drawer.close() } },
+                        onClick = { m.newChat(); drawerOpen=false },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
@@ -1328,7 +1334,7 @@ fun Assistant(m: Model, a: MainActivity) {
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(
-                                    onClick = { m.openChat(cv.id); scope.launch { drawer.close() } },
+                                    onClick = { m.openChat(cv.id); drawerOpen=false },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(Modifier.fillMaxWidth()) {
@@ -1347,8 +1353,8 @@ fun Assistant(m: Model, a: MainActivity) {
                     }
                 }
             }
+            }
         }
-    ) {
         var text by rememberSaveable(m.curId) { mutableStateOf("") }
         var editIndex by remember(m.curId) { mutableStateOf<Int?>(null) }
         var editText by remember(m.curId) { mutableStateOf("") }
@@ -1393,11 +1399,12 @@ fun Assistant(m: Model, a: MainActivity) {
         }
         Column(Modifier.fillMaxSize().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Conversazioni") }
+                IconButton(onClick=onExit){Icon(Icons.Default.ArrowBack,"Torna a Oggi")}
+                IconButton(onClick = { drawerOpen=true }) { Icon(Icons.Default.Menu, "Conversazioni") }
                 AssistantMark()
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("Assistente", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(if (m.aiBusy) "Elaborazione in corso" else if (AcquaLocalAi.active(a)) "Acqua AI · Gemma locale" else if (m.aiKey.isBlank()) "Modalità offline" else "Acqua AI · Gemini",
+                    Text(if (m.aiBusy) "Elaborazione in corso" else if (AcquaLocalAi.active(a)) "Acqua AI · Gemma locale" else if (AcquaLocalAi.preferred(a)||m.aiKey.isBlank()) "Offline · AI da configurare" else "Acqua AI · Gemini",
                         color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 }
                 IconButton(onClick = { m.newChat(); text = "" }) { Icon(Icons.Default.Add, "Nuova chat") }
@@ -1462,12 +1469,14 @@ fun Assistant(m: Model, a: MainActivity) {
                     if (hasFeedback) item(key = "chat-feedback") {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             m.chatError?.let { error ->
-                                Surface(shape = RoundedCornerShape(14.dp), color = cs.errorContainer,
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Text("Messaggio non completato", fontWeight = FontWeight.SemiBold, color = cs.onErrorContainer)
-                                        Text(error, style = MaterialTheme.typography.bodySmall, color = cs.onErrorContainer)
-                                        TextButton(onClick = { a.retryChat() }, enabled = !m.aiBusy) { Text("Riprova") }
+                                FluidEngine.Panel(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),radius=18.dp){
+                                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                        Text(if(error.contains("Configura MDO AI")||error.contains("modello leggero"))"Configura assistente" else "Messaggio non completato",fontWeight=FontWeight.SemiBold,color=cs.primary)
+                                        Text(error,style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
+                                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                            Button(onClick=onConfigure){Text("Impostazioni AI")}
+                                            TextButton(onClick={a.retryChat()},enabled=!m.aiBusy){Text("Riprova")}
+                                        }
                                     }
                                 }
                             }

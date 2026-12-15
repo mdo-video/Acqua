@@ -25,6 +25,13 @@ fun AcquaLocalAiSettings(){
     var progress by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
     val supported=LocalAi.supported(c)
+    var sharedState by remember{mutableStateOf(SharedMdoAi.State.UNAVAILABLE)}
+    LaunchedEffect(Unit){
+        while(true){
+            sharedState=withContext(Dispatchers.IO){SharedMdoAi.state(c)}
+            kotlinx.coroutines.delay(2000)
+        }
+    }
     val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null&&!busy){
             busy=true;progress=0;message="Importazione modello…"
@@ -36,18 +43,31 @@ fun AcquaLocalAiSettings(){
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text("Gemma 4 E2B",style=MaterialTheme.typography.titleMedium)
-        Text(when{!supported->"Richiede Android ARM64 e circa 8 GB di RAM";ready->"Installato · Offline";else->"Modello separato dall’APK · circa 2,6 GB"},style=MaterialTheme.typography.bodyMedium)
-        Text("Chat, foto ed etichette elaborate sul dispositivo. I dati non vengono inviati al cloud durante l'inferenza locale.",style=MaterialTheme.typography.bodySmall)
+        Text("MDO AI · Gemma 3 1B",style=MaterialTheme.typography.titleMedium)
+        Text(when(sharedState){
+            SharedMdoAi.State.READY->"Collegata · modello pronto"
+            SharedMdoAi.State.MISSING->"Installa MDO AI da MDO App Store"
+            SharedMdoAi.State.NOT_AUTHORIZED->"Apri MDO AI e autorizza Acqua nella sezione Modello"
+            SharedMdoAi.State.MODEL_MISSING->"Apri MDO AI e importa il modello leggero"
+            SharedMdoAi.State.UNAVAILABLE->"Verifica la connessione locale con MDO AI"
+        },style=MaterialTheme.typography.bodyMedium)
+        Button(onClick={SharedMdoAi.open(c)},modifier=Modifier.fillMaxWidth()){Text(if(sharedState==SharedMdoAi.State.MISSING)"Scarica MDO AI" else "Apri MDO AI")}
+        Text("Un solo modello da circa 584 MB per le app MDO. Supporta richieste testuali offline.",style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
             Text("Preferisci AI locale",modifier=Modifier.weight(1f))
             Switch(checked=prefer,onCheckedChange={prefer=it;AcquaLocalAi.setPreferred(c,it)},enabled=!busy)
         }
-        OutlinedButton(onClick={c.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(LocalAi.MODEL_URL)))},enabled=supported&&!busy,modifier=Modifier.fillMaxWidth()){Text("Scarica modello")}
-        Button(onClick={pick.launch(arrayOf("*/*"))},enabled=supported&&!busy,modifier=Modifier.fillMaxWidth()){Text("Importa modello")}
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Text("Vision locale · Gemma 4 E2B",style=MaterialTheme.typography.titleMedium)
+        Text(when{!supported->"Richiede Android ARM64 e circa 8 GB di RAM";ready->"Installato · Offline";else->"Modello separato dall’APK · circa 2,6 GB"},style=MaterialTheme.typography.bodyMedium)
+        Text("Chat, foto ed etichette elaborate sul dispositivo. I dati non vengono inviati al cloud durante l'inferenza locale.",style=MaterialTheme.typography.bodySmall)
+        if(supported){
+            OutlinedButton(onClick={c.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(LocalAi.MODEL_URL)))},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Scarica modello Vision")}
+            Button(onClick={pick.launch(arrayOf("*/*"))},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Importa modello Vision")}
+        }else Text("Vision locale non disponibile su questo dispositivo. Usa MDO AI per il testo.",style=MaterialTheme.typography.bodySmall)
         if(ready)OutlinedButton(onClick={busy=true;scope.launch{withContext(Dispatchers.IO){LocalAi.remove(c)};ready=false;busy=false;message="Modello rimosso"}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Rimuovi modello")}
         if(busy){LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth());Text("$progress%")}
         if(message.isNotEmpty())Text(message,style=MaterialTheme.typography.bodySmall)
-        Text("Senza modello installato resta disponibile Gemini se configurato. La ricerca web e il coach online sono funzioni separate. Nessun fallback cloud dopo un errore locale.",style=MaterialTheme.typography.bodySmall)
+        Text("Per usare Gemini, disattiva Preferisci AI locale e configura la chiave API. Nessun invio al cloud automatico.",style=MaterialTheme.typography.bodySmall)
     }
 }

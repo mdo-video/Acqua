@@ -101,9 +101,12 @@ object ChatEngine {
         val context = c.applicationContext
         val key = m.aiKey
         val aiModel = m.aiModel
-        val local = AcquaLocalAi.active(context)
-        if (key.isBlank() && !local) {
-            m.setChatState(id, ChatState(error = "Importa Gemma in Opzioni > App > AI locale oppure configura il motore cloud. Poi tocca Riprova."))
+        val hasPhoto=ChatPhotos.id(raw)!=null
+        val local = AcquaLocalAi.active(context,hasPhoto)
+        if (!local && (key.isBlank()||AcquaLocalAi.preferred(context))) {
+            val reason=if(hasPhoto) "Il modello leggero MDO AI gestisce solo testo. Per le foto serve un modello Vision compatibile oppure il cloud scelto esplicitamente."
+            else "Configura MDO AI in Opzioni > App, autorizza Acqua e importa Gemma 3. Poi riprova."
+            m.setChatState(id, ChatState(error = reason))
             return
         }
         m.setChatState(id, ChatState(busy = true))

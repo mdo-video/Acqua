@@ -9,7 +9,7 @@ import org.json.JSONObject
 object AcquaLocalAi {
     fun preferred(c: Context) = c.getSharedPreferences("local-ai", Context.MODE_PRIVATE).getBoolean("preferred",true)
     fun setPreferred(c: Context,value:Boolean) { c.getSharedPreferences("local-ai",Context.MODE_PRIVATE).edit().putBoolean("preferred",value).apply() }
-    fun active(c: Context) = preferred(c)&&LocalAi.ready(c)
+    fun active(c: Context, photo:Boolean=false) = preferred(c)&&(LocalAi.ready(c)||(!photo&&SharedMdoAi.state(c)==SharedMdoAi.State.READY))
     fun ask(c: Context, system: String, history: List<Pair<Boolean,String>>, photo: Bitmap?, caption: String?): JSONObject {
         val prompt=buildString {
             append(system.take(6500))
@@ -18,13 +18,21 @@ object AcquaLocalAi {
             caption?.let { append("\nFoto allegata: ");append(it.take(1000)) }
             append("\nRisposta JSON:")
         }
-        val text=LocalAi.ask(c,prompt,photo).trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val shared=photo==null&&SharedMdoAi.state(c)==SharedMdoAi.State.READY
+        val compact=buildString {
+            append("Assistente Acqua. Rispondi in italiano con JSON: reply (testo), actions (array). Non inventare quantità. Chiedi i ml totali se mancano. Non modificare dati o obiettivi. ")
+            append("Le azioni sono solo proposte da confermare; non dichiarare di aver registrato nulla. ")
+            append(system.take(1000));append("\n")
+            history.takeLast(4).forEach{(user,text)->append(if(user)"Utente: " else "Assistente: ");append(text.take(500));append("\n")}
+            append("Risposta JSON:")
+        }
+        val text=(if(shared)SharedMdoAi.ask(c,compact) else LocalAi.ask(c,prompt,photo)).trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         require(text.isNotBlank()) { "Risposta locale vuota. Tocca Riprova." }
         val out=runCatching { JSONObject(text) }.getOrElse { JSONObject().put("reply",text).put("actions",JSONArray()) }
         // Local model proposals remain read-only until confirmed by existing ChatEngine UI.
         // Never allow model-generated goals, profile, deletion or other settings actions.
         val allowed=JSONArray();val actions=out.optJSONArray("actions")?:JSONArray()
-        if(photo==null)for(i in 0 until minOf(actions.length(),10)){
+        if(photo==null&&!shared)for(i in 0 until minOf(actions.length(),10)){
             val a=actions.optJSONObject(i)?:continue
             val n=a.optInt("ml",-1)
             if(a.optString("type") in listOf("add","propose_add") && n in 1..5000 && a.optInt("kind",-1) in DRINKS.indices) allowed.put(a)
