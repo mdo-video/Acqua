@@ -101,8 +101,9 @@ object ChatEngine {
         val context = c.applicationContext
         val key = m.aiKey
         val aiModel = m.aiModel
-        if (key.isBlank()) {
-            m.setChatState(id, ChatState(error = "Inserisci la chiave API in Opzioni e poi tocca Riprova."))
+        val local = AcquaLocalAi.active(context)
+        if (key.isBlank() && !local) {
+            m.setChatState(id, ChatState(error = "Importa Gemma in Opzioni > App > AI locale oppure configura il motore cloud. Poi tocca Riprova."))
             return
         }
         m.setChatState(id, ChatState(busy = true))
@@ -114,6 +115,12 @@ object ChatEngine {
                 val r = networkSlots.withPermit {
                     if (id in m.delConvs) return@withPermit null
                     withContext(Dispatchers.IO) {
+                    if(local){
+                        val photo=ChatPhotos.id(raw)?.let { ChatPhotos.read(context,it) ?: error("Foto non disponibile. Allega nuovamente la foto.") }
+                        try { return@withContext AcquaLocalAi.ask(context,sys,history,photo,if(photo!=null)ChatPhotos.caption(raw) else null) }
+                        catch(e:LinkageError){throw IllegalStateException("Motore locale non disponibile su questo dispositivo.",e)}
+                        finally { photo?.recycle() }
+                    }
                     var image: String? = null
                     var userText: String? = null
                     ChatPhotos.id(raw)?.let { photoId ->

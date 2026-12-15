@@ -7,3 +7,5 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 -keepattributes SourceFile,LineNumberTable
+
+-keep class com.google.ai.edge.litertlm.** { *; }

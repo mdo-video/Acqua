@@ -1244,7 +1244,8 @@ fun Options(m: Model, a: MainActivity, editProfile: () -> Unit) {
                 )
             }
         }
-        if (section == 4) Sect("Assistente AI (Gemini)") {
+        if (section == 4) Sect("AI locale e Vision") { AcquaLocalAiSettings() }
+        if (section == 4) Sect("Assistente AI (Gemini · alternativa cloud)") {
             OutlinedTextField(
                 value = m.aiKey, onValueChange = { m.aiKey = it.trim(); m.saveAiSettings() },
                 label = { Text("Chiave API") }, singleLine = true,
@@ -1396,7 +1397,7 @@ fun Assistant(m: Model, a: MainActivity) {
                 AssistantMark()
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("Assistente", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(if (m.aiBusy) "Elaborazione in corso" else if (m.aiKey.isBlank()) "Modalità offline" else "Acqua AI · Gemini",
+                    Text(if (m.aiBusy) "Elaborazione in corso" else if (AcquaLocalAi.active(a)) "Acqua AI · Gemma locale" else if (m.aiKey.isBlank()) "Modalità offline" else "Acqua AI · Gemini",
                         color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 }
                 IconButton(onClick = { m.newChat(); text = "" }) { Icon(Icons.Default.Add, "Nuova chat") }
