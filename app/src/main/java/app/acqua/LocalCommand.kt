@@ -5,7 +5,7 @@ import java.util.Locale
 /** Strict, offline parser: never acts on negations, questions or approximate quantities. */
 object LocalCommand {
     data class Parsed(val ml: Int, val kind: Int)
-    private val pattern = Regex("^(?:ho bevuto|registra|aggiungi)\\s+(\\d+(?:[,.]\\d{1,3})?)\\s*(ml|cl|l|litri|litro)(?:\\s+(?:di\\s+)?(acqua|tè|te|tisana|caffè|caffe|succo|alcol))?\\s*[.!]?$", RegexOption.IGNORE_CASE)
+    private val pattern = Regex("^(?:ho (?:appena )?bevuto|registra(?:ti|mi)?|aggiungi(?:mi)?)\\s+(\\d+(?:[,.]\\d{1,3})?)\\s*(ml|cl|l|litri|litro)(?:\\s+(?:di\\s+|d['’]\\s*)?(acqua|tè|te|tisana|caffè|caffe|succo|alcol))?\\s*[.!]?$", RegexOption.IGNORE_CASE)
     fun parse(text: String): Parsed? {
         val m = pattern.matchEntire(text.trim()) ?: return null
         val amount = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null

@@ -345,13 +345,17 @@ class MainActivity : ComponentActivity() {
             val drinks = DrinkCatalog.parse(text)
             if (drinks != null) {
                 model.pendingActions = drinks.map { d -> JSONObject().put("type", "add").put("ml", d.ml).put("drink", DRINKS[d.kind].key).put("product", d.name) }
-                model.addMsg(false, if (drinks.size == 1) "Ho riconosciuto una bevanda. Controlla e conferma." else "Ho riconosciuto ${drinks.size} bevande. Controlla e conferma.")
+                model.addMsg(false, "Confermi " + drinks.joinToString(" e ") { "${it.ml} ml di ${it.name ?: DRINKS[it.kind].label}" } + "?")
                 return
             }
-            val local = LocalCommand.parse(text) ?: if(Regex("""^\d+(?:[,.]\d{1,3})?\s*(ml|cl|l|litri|litro)\s+(?:di\s+)?(?:acqua|tè|te|tisana|caffè|caffe|succo|alcol)\s*[.!]?$""",RegexOption.IGNORE_CASE).matches(text.trim())) LocalCommand.parse("registra "+text.trim()) else null
+            val local = LocalCommand.parse(text) ?: if(Regex("""^\d+(?:[,.]\d{1,3})?\s*(ml|cl|l|litri|litro)\s+(?:di\s+|d['’]\s*)?(?:acqua|tè|te|tisana|caffè|caffe|succo|alcol)\s*[.!]?$""",RegexOption.IGNORE_CASE).matches(text.trim())) LocalCommand.parse("registra "+text.trim()) else null
             if (local != null) {
                 model.proposal = Model.Proposal(local.ml, local.kind)
                 model.addMsg(false, "Confermi ${local.ml} ml di ${DRINKS[local.kind].label.lowercase()}?")
+                return
+            }
+            if (DrinkCatalog.looksLikeServing(text)) {
+                model.addMsg(false, "Non riesco a identificare con certezza la bevanda o la quantità. Indica il tipo e i ml esatti (es. 300 ml di succo). Non ho registrato nulla.")
                 return
             }
         }

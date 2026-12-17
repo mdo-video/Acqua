@@ -19,24 +19,42 @@ object AcquaLocalAi {
             append("\nRisposta JSON:")
         }
         val shared=photo==null&&SharedMdoAi.state(c)==SharedMdoAi.State.READY
-        val compact=buildString {
-            append("Assistente Acqua. Rispondi in italiano con JSON: reply (testo), actions (array). Non inventare quantità. Chiedi i ml totali se mancano. Non modificare dati o obiettivi. ")
-            append("Le azioni sono solo proposte da confermare; non dichiarare di aver registrato nulla. ")
-            append(system.take(1000));append("\n")
-            history.takeLast(4).forEach{(user,text)->append(if(user)"Utente: " else "Assistente: ");append(text.take(500));append("\n")}
-            append("Risposta JSON:")
+        if (shared) {
+            // Shared Gemma 1B is read-only. Keep action schemas and example quantities out
+            // of its prompt: exact drink logging is performed by the deterministic app parser.
+            val current = history.lastOrNull { it.first }?.second.orEmpty().take(1000)
+            val state = system.substringAfter("Stato attuale dell'app:", "").trim().take(1300)
+            val compact = buildString {
+                append("Sei l'assistente Acqua. Rispondi in italiano, in modo breve e concreto, SOLO all'ultima richiesta. ")
+                append("Hai accesso in sola lettura ai dati: non puoi registrare, modificare o cancellare nulla. ")
+                append("Non inventare informazioni, quantità o obiettivi. Se mancano dati, chiedi chiarimenti. ")
+                append("Per registrare una bevanda serve tipo, quantità esatta e conferma nell'app. Non affermare di aver eseguito operazioni. ")
+                if (state.isNotBlank()) append("\nStato attuale del diario:\n").append(state)
+                history.dropLast(1).takeLast(2).forEach { (user, message) ->
+                    val safe = if (user) message else AssistantPolicy.safeReadOnlyReply(message)
+                    append(if (user) "\nMessaggio precedente: " else "\nRisposta precedente: ").append(safe.take(220))
+                }
+                append("\nULTIMA RICHIESTA DELL'UTENTE:\n").append(current)
+                append("\nRisposta breve, in italiano, senza JSON:")
+            }
+            val raw = SharedMdoAi.ask(c, compact).trim()
+                .removePrefix("\u0060\u0060\u0060json").removePrefix("\u0060\u0060\u0060").removeSuffix("\u0060\u0060\u0060").trim()
+            val reply = runCatching { JSONObject(raw).optString("reply") }.getOrElse { raw }
+            val safe = AssistantPolicy.safeReadOnlyReply(reply)
+            require(safe.isNotBlank()) { "Risposta MDO AI non utilizzabile. Tocca Riprova." }
+            return JSONObject().put("reply", safe).put("actions", JSONArray())
         }
-        val text=(if(shared)SharedMdoAi.ask(c,compact) else LocalAi.ask(c,prompt,photo)).trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val text=LocalAi.ask(c,prompt,photo).trim().removePrefix("\u0060\u0060\u0060json").removePrefix("\u0060\u0060\u0060").removeSuffix("\u0060\u0060\u0060").trim()
         require(text.isNotBlank()) { "Risposta locale vuota. Tocca Riprova." }
         val out=runCatching { JSONObject(text) }.getOrElse { JSONObject().put("reply",text).put("actions",JSONArray()) }
         // Local model proposals remain read-only until confirmed by existing ChatEngine UI.
         // Never allow model-generated goals, profile, deletion or other settings actions.
         val allowed=JSONArray();val actions=out.optJSONArray("actions")?:JSONArray()
-        if(photo==null&&!shared)for(i in 0 until minOf(actions.length(),10)){
+        if(photo==null)for(i in 0 until minOf(actions.length(),10)){
             val a=actions.optJSONObject(i)?:continue
             val n=a.optInt("ml",-1)
             if(a.optString("type") in listOf("add","propose_add") && n in 1..5000 && a.optInt("kind",-1) in DRINKS.indices) allowed.put(a)
         }
-        return JSONObject().put("reply",out.optString("reply","")).put("actions",allowed)
+        return JSONObject().put("reply", if (allowed.length() > 0) "Controlla la proposta e conferma." else AssistantPolicy.safeReadOnlyReply(out.optString("reply",""))).put("actions",allowed)
     }
 }

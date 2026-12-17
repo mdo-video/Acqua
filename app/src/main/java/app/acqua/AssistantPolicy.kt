@@ -45,6 +45,17 @@ object AssistantPolicy {
     }
     fun intakeReply(goal: Int): String =
         "Come riferimento generale, per adulti sani EFSA indica circa 1,5–2 L di acqua da bere al giorno. Il fabbisogno totale comprende anche l'acqua degli alimenti.\n\nIl tuo obiettivo registrato è $goal ml: non è una prescrizione medica. Peso e sedentarietà da soli non giustificano un target personalizzato. Distribuisci i liquidi nella giornata, senza forzare recuperi, e segui eventuali indicazioni del medico."
+    private val falseWriteClaim = Regex(
+        """(?iu)\b(?:ho|abbiamo)\s+(?:appena\s+|già\s+)?(?:registrat[oaie]|salvat[oaie]|aggiunt[oaie]|inserit[oaie])\b|\b(?:è|sono|e)\s+(?:stat[oaie]\s+)?(?:registrat[oaie]|salvat[oaie]|aggiunt[oaie]|inserit[oaie])\b|(?:^|[.!]\s*)registrat[oaie]\s+\d|\b(?:registrat[oaie]|salvat[oaie]|aggiunt[oaie])\s+con successo\b"""
+    )
+    fun safeReadOnlyReply(text: String): String {
+        val clean = cleanLegacy(text)
+        if (falseWriteClaim.containsMatchIn(clean)) {
+            return "Non ho modificato il diario. Per registrare una bevanda, indica il tipo e la quantità in ml e conferma la proposta."
+        }
+        // Some small local models repeat the exact same sentence.
+        return Regex("""(?is)([^.!?\n]+[.!?])(?:\s+\1)+""").replace(clean) { it.groupValues[1] }.trim()
+    }
     fun cleanLegacy(text: String): String = text.replace("\nNessuna azione in elenco eseguita: verifica e conferma.", "").trim()
     fun isLegacyStatus(text: String): Boolean = text.trim() in setOf("Azioni confermate.", "Nessuna azione in elenco eseguita: verifica e conferma.")
 }

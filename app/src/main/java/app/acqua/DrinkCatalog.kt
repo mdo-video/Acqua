@@ -19,8 +19,10 @@ object DrinkCatalog {
         Product("Bevanda di avena", 7, listOf("latte di avena")),
         Product("Bevanda di mandorla", 7, listOf("latte di mandorla")),
         Product("Acqua naturale", 0), Product("Acqua frizzante", 0),
+        Product("Acqua", 0), Product("Tè", 1, listOf("tisana")), Product("Caffè", 2), Product("Succo", 3),
         Product("Espresso", 2, listOf("caffe espresso")), Product("Cappuccino", 2),
-        Product("Tè freddo", 1), Product("Succo di arancia", 3, listOf("succo arancia", "spremuta di arancia")),
+        Product("Tè freddo", 1), Product("Succo di arancia", 3, listOf("succo arancia", "succo d’arancia")),
+        Product("Spremuta d’arancia", 3, listOf("spremuta di arancia", "spremuta arancia", "spremuta d’arance", "spremuta di arance", "spremuta d arancia")),
         Product("Birra", 4), Product("Vino", 4), Product("Brodo", 10),
         Product("Kombucha", 11)
     )
@@ -37,10 +39,17 @@ object DrinkCatalog {
         return products.filter { normalize(it.name).contains(key) || it.aliases.any { a -> normalize(a).contains(key) } }.take(6)
     }
     data class Serving(val ml: Int, val kind: Int, val name: String?)
-    private val prefix = Regex("^(?:ho bevuto|registra|aggiungi)\\s+", RegexOption.IGNORE_CASE)
-    private val part = Regex("^(\\d+(?:[,.]\\d{1,3})?)\\s*(ml|cl|l|litri|litro)\\s+(?:di\\s+)?(.+)$", RegexOption.IGNORE_CASE)
+    private val prefix = Regex("^(?:ho (?:appena )?bevuto|registra(?:ti|mi)?|aggiungi(?:mi)?)\\s+", RegexOption.IGNORE_CASE)
+    private val part = Regex("^(\\d+(?:[,.]\\d{1,3})?)\\s*(ml|cl|l|litri|litro)\\s+(?:di\\s+|d['’]\\s*)?(.+)$", RegexOption.IGNORE_CASE)
     private val separator = Regex("\\s+(?:e/o|e|o)\\s+(?=\\d)|\\s*(?<!\\d),\\s*(?=\\d)|\\s*;\\s*(?=\\d)", RegexOption.IGNORE_CASE)
-    /** Only explicit quantities and known products; unknowns use manual entry or confirmed AI. */
+    /** Unclassified or ambiguous explicit servings must not fall through to generative logging. */
+    fun looksLikeServing(text: String): Boolean {
+        val input = text.trim()
+        if ('?' in input) return false
+        return Regex("""^\d+(?:[,.]\d{1,3})?\s*(?:ml|cl|litri|litro|l)\b""",
+            RegexOption.IGNORE_CASE).containsMatchIn(prefix.replaceFirst(input, ""))
+    }
+    /** Only explicit quantities and known products; unknowns require clarification. */
     fun parse(text: String): List<Serving>? {
         val input = text.trim()
         if ('?' in input) return null
