@@ -87,7 +87,7 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
         Text("${dayEntries.sumOf { it.eff }} ml per l’obiettivo · ${dayEntries.size} registrazioni", color = cs.onSurfaceVariant)
         dayEntries.forEach { e ->
             Row(Modifier.fillMaxWidth().clickable { editing = e }.padding(vertical=5.dp)) {
-                Text(e.label, Modifier.weight(1f)); Text("${e.ml} ml")
+                Text(e.label, Modifier.weight(1f)); Text(if (e.kind == DrinkCatalog.MILK) "${e.ml} ml · ${e.eff} ml per obiettivo" else "${e.ml} ml")
             }
         }
         if (selectedDay <= today) TextButton(onClick = { adding = true }) { Text("Aggiungi bevuta in questo giorno") }
@@ -135,7 +135,7 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
                 }
             }
         }
-        Text("Bevande analcoliche per fasce di tre ore. Oggi escluso.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        Text("Volume per l’obiettivo per fasce di tre ore. Oggi escluso.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
     Spacer(Modifier.height(16.dp))
     val rhythm = AnalyticsRules.rhythm(bins.toList())
@@ -150,7 +150,7 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Media analcolica", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Text("Media per obiettivo", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                     Text("${current.dailyMean} ml/giorno", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f)) {
@@ -170,7 +170,7 @@ fun SmartAnalytics(m: Model, a: MainActivity, range: Int) {
             if (positiveDays >= 3 && rhythm != null) {
                 val windows = listOf("00:00–06:00", "06:00–12:00", "12:00–18:00", "18:00–24:00")
                 HorizontalDivider()
-                Text("Fascia con più bevande analcoliche", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                Text("Fascia con maggior apporto idrico", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                 Text("${windows[rhythm.block]} · ${rhythm.share}%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${rhythm.volume} ml registrati in questa fascia durante il periodo.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }

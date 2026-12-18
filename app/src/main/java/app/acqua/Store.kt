@@ -22,7 +22,7 @@ val DRINKS = listOf(
     Drink("alcol", "Bevande alcoliche", 0.0),
     Drink("bibita", "Bibite", 1.0),
     Drink("zero", "Bibite zero", 1.0),
-    Drink("latte", "Latte e bevande vegetali", 1.0),
+    Drink("latte", "Latte", HydrationScience.MILK_COEFFICIENT),
     Drink("energy", "Energy drink", 1.0),
     Drink("sport", "Bevande sportive", 1.0),
     Drink("brodo", "Brodo e zuppe", 1.0),
@@ -37,7 +37,7 @@ data class Entry(val ts: Long, val ml: Int, val kind: Int = 0, val productName: 
     val label: String get() = productName ?: drink.label
     val drink: Drink get() = DRINKS.getOrElse(kind) { DRINKS[DrinkCatalog.UNKNOWN] }
 
-    // Volume di bevande analcoliche registrato, non acqua assorbita.
+    // Apporto idrico stimato per l'obiettivo, distinto dal volume effettivamente bevuto.
     val eff: Int get() = HydrationScience.countedMl(ml, kind)
 }
 

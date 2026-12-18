@@ -424,6 +424,7 @@ fun Today(m: Model, a: MainActivity) {
     var editing by remember { mutableStateOf<Entry?>(null) }
     var adding by remember { mutableStateOf(false) }
     val rawMl = todays.sumOf { it.ml }
+    val milkEntries = todays.filter { it.kind == DrinkCatalog.MILK }
     val remaining = (m.goalMl - done).coerceAtLeast(0)
     var showToday by rememberSaveable { mutableStateOf(false) }
     AdaptivePanels(primary = {
@@ -453,7 +454,7 @@ fun Today(m: Model, a: MainActivity) {
                         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.primary.copy(alpha=.10f)).padding(8.dp)) {
                             Text(if(remaining==0) "Obiettivo raggiunto" else "Mancano $remaining ml",style=MaterialTheme.typography.labelMedium)
                         }
-                        if(rawMl!=done) Text("Totale: $rawMl ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
+                        if(rawMl!=done) Text("Totale bevuto: $rawMl ml",style=MaterialTheme.typography.labelSmall,color=cs.onSurfaceVariant)
                     }
                 }
             }
@@ -482,6 +483,8 @@ fun Today(m: Model, a: MainActivity) {
                 Column(Modifier.weight(1f)) {
                     Text("Oggi",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
                     Text("${todays.size} registrazioni · $rawMl ml",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
+                    if (milkEntries.isNotEmpty()) Text("Latte: ${milkEntries.sumOf { it.ml }} ml · ${milkEntries.sumOf { it.eff }} ml per l’obiettivo",
+                        style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
                 }
                 Text(if(showToday) "⌄" else "›",style=MaterialTheme.typography.headlineSmall,color=cs.onSurfaceVariant)
             }
@@ -494,6 +497,7 @@ fun Today(m: Model, a: MainActivity) {
                         Column(Modifier.weight(1f).padding(vertical=10.dp)) {
                             Text("${e.ml} ml",fontWeight=FontWeight.SemiBold)
                             Text(e.label,color=cs.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                            if (e.kind == DrinkCatalog.MILK) Text("${e.eff} ml per l’obiettivo",color=cs.onSurfaceVariant,style=MaterialTheme.typography.labelSmall)
                         }
                         Text(hm.format(Date(e.ts)),color=cs.onSurfaceVariant)
                         IconButton(onClick={a.remove(e)}) { Icon(Icons.Default.Delete,"Elimina") }
@@ -675,7 +679,13 @@ fun EntryDialog(
                 DrinkCategoryPicker(kind, onSelect = { kind = it })
                 if (kind != 0) {
                     Text(
-                        if (kind == 4 || kind == DrinkCatalog.UNKNOWN) "Registrato nello storico, escluso dall’obiettivo analcolico finché non classificato come tale." else "Il volume registrato conta per intero. Non significa acqua pura o assorbita.",
+                        when (kind) {
+                            DrinkCatalog.MILK -> if (v != null && v in 1..5000)
+                                "$v ml registrati · ${HydrationScience.countedMl(v, kind)} ml per l’obiettivo (90%). Il latte e le bevande vegetali restano separati dall’acqua."
+                            else "Latte e bevande vegetali: 90% del volume per l’obiettivo. Il volume bevuto resta invariato."
+                            4, DrinkCatalog.UNKNOWN -> "Registrato nello storico, escluso dall’obiettivo."
+                            else -> "Il volume registrato conta per intero. Non significa acqua pura o assorbita."
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -798,7 +808,8 @@ fun History(m: Model, a: MainActivity) {
                     } else {
                         dayEntries.forEach { e ->
                             Text(
-                                "${hm.format(Date(e.ts))}  ·  ${e.ml} ml" + (if (e.kind != 0 || e.productName != null) " · ${e.label}" else ""),
+                                "${hm.format(Date(e.ts))}  ·  ${e.ml} ml" + (if (e.kind != 0 || e.productName != null) " · ${e.label}" else "") +
+                                    (if (e.kind == DrinkCatalog.MILK) " · ${e.eff} ml per l’obiettivo" else ""),
                                 Modifier.fillMaxWidth().clickable { editing = e }.padding(vertical = 6.dp),
                                 color = cs.onSurfaceVariant
                             )
@@ -825,7 +836,7 @@ fun History(m: Model, a: MainActivity) {
         val effectiveMl = periodEntries.sumOf { it.eff }
         val totalMl = periodEntries.sumOf { it.ml }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetricTile("Media analcolica", if (counted == 0) "—" else "${effectiveMl / nDays} ml", Modifier.weight(1f))
+            MetricTile("Media per obiettivo", if (counted == 0) "—" else "${effectiveMl / nDays} ml", Modifier.weight(1f))
             MetricTile("Obiettivi raggiunti", if (counted == 0) "—" else "$goalDays/$nDays", Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -889,6 +900,7 @@ private fun DrinkBreakdown(entries: List<Entry>, range: Int) {
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${volumes[index]} ml", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Text("${shares[index]}%", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            if (group.key == DrinkCatalog.MILK) Text("${group.value.sumOf { it.eff }} ml per l’obiettivo", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                         }
                         if (named) Text(if (expanded == group.key) "▴" else "▾", color = cs.onSurfaceVariant)
                     }
@@ -911,7 +923,7 @@ private fun DrinkBreakdown(entries: List<Entry>, range: Int) {
                 Text(String.format(Locale.ITALY, "%.2f L", effective / 1000.0), fontWeight = FontWeight.Bold)
             }
             if (effective != total) {
-                Text("Alcol e bevande non classificate non concorrono all’obiettivo.",
+                Text("Latte e bevande vegetali: 90% del volume. Alcol e bevande non classificate: 0%.",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
         }
@@ -985,7 +997,7 @@ private fun DrinkCategoryPicker(kind: Int, onSelect: (Int) -> Unit, firstIndex: 
                 modifier = Modifier.widthIn(min = 220.dp, max = 320.dp).heightIn(max = 360.dp)) {
                 DRINKS.forEachIndexed { i, drink ->
                     if (i >= firstIndex) DropdownMenuItem(
-                        text = { Text(drink.label, fontWeight = if (i == kind) FontWeight.Bold else FontWeight.Normal) },
+                        text = { Text(if (i == DrinkCatalog.MILK) "Latte · 90%" else drink.label, fontWeight = if (i == kind) FontWeight.Bold else FontWeight.Normal) },
                         onClick = { open = false; onSelect(i) })
                 }
             }

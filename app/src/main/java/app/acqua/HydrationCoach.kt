@@ -111,7 +111,7 @@ fun HydrationCoachCard(m: Model, now: Long) {
                         Text("$expected ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Volume analcolico", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("Volume per l’obiettivo", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                         Text("$effective ml", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -141,7 +141,7 @@ fun HydrationCoachCard(m: Model, now: Long) {
                     if (planned.slots.size > 4) TextButton(onClick = { expanded = !expanded }) {
                         Text(if (expanded) "Mostra meno" else "Mostra tutte le ${planned.slots.size} bevute suggerite")
                     }
-                    Text("Proiezione se segui il piano: ${effective + planned.slots.sumOf { it.ml }} ml analcolici. Non è una previsione fisiologica.",
+                    Text("Proiezione se segui il piano: ${effective + planned.slots.sumOf { it.ml }} ml per l’obiettivo. Non è una previsione fisiologica.",
                         color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Nessuna altra bevuta programmata in questa fascia. Segui la sete e le eventuali indicazioni del medico.", color = cs.onSurfaceVariant)

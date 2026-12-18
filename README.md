@@ -3,6 +3,7 @@
 App Android per registrare bevande e monitorare l'idratazione. Sorgenti Kotlin e Jetpack Compose; APK firmati tramite GitHub Actions.
 
 ## Aggiornamento
+- Latte (codice categoria 7, già usato per latte e bevande vegetali): volume originale conservato, 90% arrotondato al ml per l’obiettivo (350 ml → 315 ml). Ricalcolo anche dello storico, senza modificare i dati salvati; nessuna stima automatica delle calorie o dell’assorbimento.
 - Dashboard con volume effettivo, contributo stimato, registrazione rapida e andamento settimanale.
 - Statistiche per tipo di bevanda e impostazioni raggruppate.
 - Pausa promemoria 15/30/60 minuti e riprogrammazione dopo modifiche delle bevute.
@@ -19,7 +20,7 @@ La home e WorkManager condividono CoachPlanner: elenco orari e porzioni, ricalco
 
 
 ## Motore scientifico e predittivo
-Nuovi profili: scelta esplicita di un riferimento generale 1500/1750/2000 ml, non più peso × 30 o incrementi automatici per attività. I target esistenti non vengono sovrascritti. Volume analcolico conteggiato integralmente, alcol escluso dal target ma conservato nello storico. I valori grezzi, i timestamp e la cronologia obiettivi restano intatti; statistiche e report storici vengono ricalcolati con la nuova convenzione. Fonti: https://www.efsa.europa.eu/it/safe2eat/your-nutrition-needs e https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/. Nessuna stima clinica di assorbimento. Forecast locale empirico da almeno 5 giorni con registrazioni, confronto per ora e giorni feriali/festivi quando disponibili, mediana e intervallo centrale. Porzioni tipiche e concentrazione serale incidono sul piano, entro i vincoli preesistenti. Il meteo non impone aumenti in ml. Gemini continua a personalizzare gli intervalli su consenso.
+Nuovi profili: scelta esplicita di un riferimento generale 1500/1750/2000 ml, non più peso × 30 o incrementi automatici per attività. I target esistenti non vengono sovrascritti. Volume delle bevande analcoliche classificate conteggiato integralmente, salvo latte e bevande vegetali (90%); alcol escluso dal target ma conservato nello storico. I valori grezzi, i timestamp e la cronologia obiettivi restano intatti; statistiche e report storici vengono ricalcolati con la nuova convenzione. Fonti: https://www.efsa.europa.eu/it/safe2eat/your-nutrition-needs e https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/. Nessuna stima clinica di assorbimento. Forecast locale empirico da almeno 5 giorni con registrazioni, confronto per ora e giorni feriali/festivi quando disponibili, mediana e intervallo centrale. Porzioni tipiche e concentrazione serale incidono sul piano, entro i vincoli preesistenti. Il meteo non impone aumenti in ml. Gemini continua a personalizzare gli intervalli su consenso.
 
 
 ## Context Engine (prima parte)

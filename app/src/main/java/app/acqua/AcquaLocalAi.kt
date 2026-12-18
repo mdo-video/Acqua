@@ -28,6 +28,7 @@ object AcquaLocalAi {
                 append("Sei l'assistente Acqua. Rispondi in italiano, in modo breve e concreto, SOLO all'ultima richiesta. ")
                 append("Hai accesso in sola lettura ai dati: non puoi registrare, modificare o cancellare nulla. ")
                 append("Non inventare informazioni, quantità o obiettivi. Se mancano dati, chiedi chiarimenti. ")
+                append("Latte e bevande vegetali contano per il 90% del volume nell’obiettivo; il volume bevuto resta invariato. ")
                 append("Per registrare una bevanda serve tipo, quantità esatta e conferma nell'app. Non affermare di aver eseguito operazioni. ")
                 if (state.isNotBlank()) append("\nStato attuale del diario:\n").append(state)
                 history.dropLast(1).takeLast(2).forEach { (user, message) ->

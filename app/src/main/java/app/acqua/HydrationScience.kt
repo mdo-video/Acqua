@@ -1,14 +1,24 @@
 package app.acqua
 
+import kotlin.math.roundToInt
+
 /** A logging convention, not a measure of absorption or a medical recommendation.
  * NHS: all non-alcoholic drinks count toward fluid intake. Alcohol is tracked separately.
  * EFSA consumer guidance: approximately 1.5–2 L of water daily for general adults.
+ * Milk and plant drinks use a fixed 90% logging estimate, not a measured composition.
  * Food water and special requirements are not estimated by the app. */
 object HydrationScience {
     const val DEFAULT_GOAL = 1750
     val referenceGoals = listOf(1500, 1750, 2000)
-    fun countedMl(volume: Int, kind: Int): Int =
-        if (kind in 0..3 || kind in 5..11) volume.coerceAtLeast(0) else 0
+    const val MILK_COEFFICIENT = 0.9
+    fun countedMl(volume: Int, kind: Int): Int {
+        val safeVolume = volume.coerceAtLeast(0)
+        return when (kind) {
+            DrinkCatalog.MILK -> (safeVolume * MILK_COEFFICIENT).roundToInt()
+            in 0..3, in 5..11 -> safeVolume
+            else -> 0
+        }
+    }
 }
 
 object HabitForecast {

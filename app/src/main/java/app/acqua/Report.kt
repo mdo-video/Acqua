@@ -123,7 +123,7 @@ object Report {
         val vals = dailyTotals(m, days)
         val df = SimpleDateFormat("dd/MM/yyyy", loc)
         val sb = StringBuilder("\uFEFF")
-        sb.append("Data;Bevute;Volume analcolico ml;Obiettivo ml;Percentuale\r\n")
+        sb.append("Data;Bevute;Volume per obiettivo ml;Obiettivo ml;Percentuale\r\n")
         days.forEachIndexed { i, d ->
             val g = m.goalAt(d.time)
             sb.append(df.format(d)).append(';').append(counts[key.format(d)] ?: 0).append(';')
@@ -143,7 +143,7 @@ object Report {
     fun csvEntries(ctx: Context, m: Model, per: Period): File {
         val end = Calendar.getInstance().apply { timeInMillis = per.to; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
         val df = SimpleDateFormat("dd/MM/yyyy;HH:mm:ss", loc)
-        val sb = StringBuilder("\uFEFFData;Ora;Bevanda;Categoria;Volume ml;Volume analcolico ml\r\n")
+        val sb = StringBuilder("\uFEFFData;Ora;Bevanda;Categoria;Volume ml;Volume per obiettivo ml\r\n")
         m.entries.filter { it.ts >= per.from && it.ts < end && it.ts <= System.currentTimeMillis() }.sortedBy { it.ts }.forEach { e ->
             sb.append(df.format(Date(e.ts))).append(';').append(csvText(e.label)).append(';').append(csvText(e.drink.label)).append(';').append(e.ml).append(';').append(e.eff).append("\r\n")
         }
@@ -191,7 +191,7 @@ object Report {
         val df = SimpleDateFormat("d MMM yyyy", loc)
         cv.drawText(df.format(days.first()) + " - " + df.format(days.last()), 40f, 122f, p(col("#98CBFF"), 12f))
 
-        val labels = listOf("Media analcolica", "Obiettivo attuale", "Giorni a obiettivo", "Volume analcolico")
+        val labels = listOf("Media per obiettivo", "Obiettivo attuale", "Giorni a obiettivo", "Volume per obiettivo")
         val values = listOf(litri(avg) + " L", litri(goal) + " L", "$hit/$n", litri(total) + " L")
         val cw = (W - 80 - 36) / 4f
         for (k in 0..3) {

@@ -5,6 +5,7 @@ import java.util.Locale
 
 /** Stable category codes: never reorder or reuse a persisted code. */
 object DrinkCatalog {
+    const val MILK = 7
     const val UNKNOWN = 12
     data class Product(val name: String, val kind: Int, val aliases: List<String> = emptyList())
     val products = listOf(
@@ -15,9 +16,12 @@ object DrinkCatalog {
         Product("Fanta", 5), Product("Sprite", 5),
         Product("Red Bull", 8), Product("Monster Energy", 8, listOf("monster")),
         Product("Gatorade", 9), Product("Powerade", 9),
-        Product("Latte", 7), Product("Bevanda di soia", 7, listOf("latte di soia")),
-        Product("Bevanda di avena", 7, listOf("latte di avena")),
-        Product("Bevanda di mandorla", 7, listOf("latte di mandorla")),
+        Product("Latte", MILK, listOf("latte vaccino")),
+        Product("Latte intero", MILK), Product("Latte parzialmente scremato", MILK),
+        Product("Latte scremato", MILK), Product("Latte senza lattosio", MILK, listOf("latte delattosato")),
+        Product("Bevanda di soia", MILK, listOf("latte di soia")),
+        Product("Bevanda di avena", MILK, listOf("latte di avena")),
+        Product("Bevanda di mandorla", MILK, listOf("latte di mandorla")),
         Product("Acqua naturale", 0), Product("Acqua frizzante", 0),
         Product("Acqua", 0), Product("Tè", 1, listOf("tisana")), Product("Caffè", 2), Product("Succo", 3),
         Product("Espresso", 2, listOf("caffe espresso")), Product("Cappuccino", 2),

@@ -483,7 +483,7 @@ class MainActivity : ComponentActivity() {
         val today = m.entries.filter { it.ts >= startOfDay(System.currentTimeMillis()) }
             .joinToString(", ") {
                 SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(it.ts)) + " " + it.ml + " ml" +
-                    " (" + it.label + ")"
+                    " (" + it.label + ")" + (if (it.kind == DrinkCatalog.MILK) " · ${it.eff} ml per l’obiettivo" else "")
             }
         return """
 Sei l'assistente dell'app Acqua, che aiuta a bere abbastanza acqua. Rispondi sempre in italiano, in modo breve e cordiale.
@@ -508,7 +508,7 @@ Usa come fonte più precisa la quantità scritta sull'etichetta o i dati del dat
 Per ogni foto usa propose_add con il tipo di bevanda (drink); anche quando la capacità è certa, non significa che sia stata bevuta. Non dichiarare azioni già eseguite: l’app richiede conferma esplicita.
 Se la quantità è solo una tua stima dall'immagine, NON usare add: usa propose_add e nel reply spiega la stima con un intervallo; l'utente conferma con un pulsante.
 Per le domande, i consigli o l'analisi dei dati lascia "actions" vuoto e rispondi nel campo reply.
-Registra il volume reale con il tipo giusto: tutte le bevande analcoliche contano per il loro volume; l’alcol resta nello storico ma non nell’obiettivo. Non è una misura dell’assorbimento. Non prescrivere obiettivi o recuperi; un riferimento generale EFSA è 1,5–2 L di acqua da bere, non un target individuale. Segui eventuali restrizioni mediche. Non suggerire set_goal se non richiesto esplicitamente.
+Registra sempre il volume bevuto originale con il tipo giusto: latte e bevande vegetali (drink: latte) contribuiscono al 90% del volume all’obiettivo, per esempio 350 ml di latte valgono 315 ml. Le altre bevande analcoliche classificate contano per il loro volume; alcol e bevande non classificate restano nello storico ma non nell’obiettivo. Non è una misura dell’assorbimento. Non prescrivere obiettivi o recuperi; un riferimento generale EFSA è 1,5–2 L di acqua da bere, non un target individuale. Segui eventuali restrizioni mediche. Non suggerire set_goal se non richiesto esplicitamente.
 Stato attuale dell'app:
 Data e ora: $now
 Obiettivo giornaliero: ${m.goalMl} ml

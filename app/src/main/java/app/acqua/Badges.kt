@@ -66,9 +66,9 @@ object Badges {
             Medal("3 giorni di fila", "Serie di 3 giorni", b >= 3),
             Medal("Settimana d'oro", "7 giorni di fila", b >= 7),
             Medal("Un mese di costanza", "30 giorni di fila", b >= 30),
-            Medal("50 litri", "50 L analcolici registrati", tot >= 50),
-            Medal("100 litri", "100 L analcolici registrati", tot >= 100),
-            Medal("500 litri", "500 L analcolici registrati", tot >= 500)
+            Medal("50 litri", "50 L conteggiati per l’obiettivo", tot >= 50),
+            Medal("100 litri", "100 L conteggiati per l’obiettivo", tot >= 100),
+            Medal("500 litri", "500 L conteggiati per l’obiettivo", tot >= 500)
         )
     }
 }
