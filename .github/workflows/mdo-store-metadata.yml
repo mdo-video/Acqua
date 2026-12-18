@@ -1,0 +1,19 @@
+name: Publish MDO Store update
+on:
+  workflow_run:
+    workflows: ['build']
+    types: [completed]
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mdo-store-metadata.yml'
+permissions:
+  contents: write
+jobs:
+  metadata:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    uses: mdo-video/MDO-App-Store/.github/workflows/release-metadata.yml@main
