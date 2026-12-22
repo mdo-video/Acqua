@@ -25,15 +25,16 @@ object AcquaLocalAi {
             val current = history.lastOrNull { it.first }?.second.orEmpty().take(1000)
             val state = system.substringAfter("Stato attuale dell'app:", "").trim().take(1300)
             val compact = buildString {
-                append("Sei l'assistente Acqua. Rispondi in italiano, in modo breve e concreto, SOLO all'ultima richiesta. ")
+                append("Sei l'assistente Acqua. Rispondi in italiano, in modo breve e concreto, all'ultima richiesta usando il contesto della conversazione.  ")
                 append("Hai accesso in sola lettura ai dati: non puoi registrare, modificare o cancellare nulla. ")
                 append("Non inventare informazioni, quantità o obiettivi. Se mancano dati, chiedi chiarimenti. ")
                 append("Latte e bevande vegetali contano per il 90% del volume nell’obiettivo; il volume bevuto resta invariato. ")
                 append("Per registrare una bevanda serve tipo, quantità esatta e conferma nell'app. Non affermare di aver eseguito operazioni. ")
                 if (state.isNotBlank()) append("\nStato attuale del diario:\n").append(state)
-                history.dropLast(1).takeLast(2).forEach { (user, message) ->
+                append("\nUna risposta breve può completare la domanda precedente. Se l'utente contesta un risultato, verifica i dati originali e correggi eventuali errori. Non usare il totale del diario o l'obiettivo come volume di una bevanda.\n")
+                history.dropLast(1).takeLast(6).forEach { (user, message) ->
                     val safe = if (user) message else AssistantPolicy.safeReadOnlyReply(message)
-                    append(if (user) "\nMessaggio precedente: " else "\nRisposta precedente: ").append(safe.take(220))
+                    append(if (user) "\nUtente: " else "\nAssistente: ").append(safe.take(220))
                 }
                 append("\nULTIMA RICHIESTA DELL'UTENTE:\n").append(current)
                 append("\nRisposta breve, in italiano, senza JSON:")

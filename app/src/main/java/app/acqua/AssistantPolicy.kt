@@ -29,6 +29,59 @@ object AssistantPolicy {
     }
     fun isFollowUp(s: String): Boolean = normalized(s).trimEnd('?', '.', '!') in
         setOf("allora", "allor", "quindi", "in pratica", "per me", "e per me", "sì", "si")
+
+    private val sipCount = Regex("""\b([1-9]\d{0,2}|un|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)\s+sors[oi]\b""")
+    private val numbers = listOf("zero","uno","due","tre","quattro","cinque","sei","sette","otto","nove","dieci")
+    private val drinks = Regex("""\b(acqua(?: naturale| frizzante)?|latte|succo|caff[eè]|t[eè]|tisana|birra|vino|coca cola)\b""")
+    private val volume = Regex("""\b\d+(?:[.,]\d+)?\s*(?:ml|cl|l|litri|litro)\b""")
+    private val clarification = Regex("""(?:(?:no|era|erano|di|ho bevuto|in realtà)[, ]+)*(?:acqua(?: naturale| frizzante)?|latte|succo|caff[eè]|t[eè]|tisana|birra|vino|coca cola|piccoli|grandi|abbondanti|normali|quanti ml|quanto sarebbe|in ml|come hai calcolato|come mai|perché|sei sicuro|non torna|hai sbagliato|non (?:può|possono) essere.*|impossibile.*|sì|si|ok|confermo)""")
+
+    // Rebuild only the current exchange, so edits and separate chats cannot share a pending drink.
+    fun sipVolume(text: String, previousUsers: List<String>): LocalCommand.Parsed? {
+        val amount = normalized(text).trimEnd('.', '!')
+        if (!volume.matches(amount) || previousUsers.isEmpty()) return null
+        if (sipReply(previousUsers.last(), previousUsers.dropLast(1)) == null) return null
+        val recent = previousUsers.takeLast(4).map { normalized(it) }
+        val start = recent.indexOfLast { sipCount.containsMatchIn(it) }
+        if (start < 0 || !Regex("""^(ho (appena )?bevuto|registra|aggiungi)\s""").containsMatchIn(recent[start])) return null
+        val beverage = drinks.findAll(recent.drop(start).joinToString(" ")).lastOrNull()?.value ?: return null
+        return LocalCommand.parse("registra $amount di $beverage")
+    }
+
+    fun sipReply(text: String, previousUsers: List<String>): String? {
+        fun clean(s: String) = normalized(s).trimEnd('?', '.', '!').trim().replace(Regex("""\s+"""), " ")
+        val current = clean(text)
+        val turns = previousUsers.takeLast(4).map(::clean) + current
+        val start = turns.indexOfLast { sipCount.containsMatchIn(it) }
+        if (start < 0 || !turns.drop(start + 1).all { clarification.matches(it) }) return null
+        val source = turns[start]
+        val matches = sipCount.findAll(source).toList()
+        if (matches.size != 1 || volume.containsMatchIn(source) ||
+            Regex("""\b(non|mai|devo|dovrei|obiettivo|ogni|al giorno|mancano|rimangono)\b""").containsMatchIn(source)) return null
+        val token = matches.single().groupValues[1]
+        val count = token.toIntOrNull() ?: if (token == "un") 1 else numbers.indexOf(token)
+        val exchange = turns.drop(start).joinToString(" ")
+        val drink = drinks.findAll(exchange).lastOrNull()?.value
+        val size = Regex("""\b(piccol[oi]|grand[ei]|abbondant[ei]|normal[ei])\b""").findAll(exchange).lastOrNull()?.value
+        // Illustrative assumptions, never diary entries.
+        val unit = when (size?.take(3)) {
+            "pic" -> 5
+            "gra", "abb" -> 15
+            else -> 10
+        }
+        val subject = (if (count == 1) "1 sorso" else "$count sorsi") + when {
+            drink == null -> ""
+            drink.startsWith("acqua") -> " d’$drink"
+            else -> " di $drink"
+        }
+        val estimate = "Per $subject stimerei circa " + (count * unit) + " ml, ipotizzando $unit ml a sorso. La quantità reale può variare."
+        val question = text.contains('?') || Regex("""\b(traduci|converti|quanto|quanti|equivalgono|corrispondono|in ml)\b""").containsMatchIn(source)
+        return when {
+            question -> estimate
+            drink == null -> "$estimate Che cosa hai bevuto?"
+            else -> "$estimate Se vuoi registrare la bevanda, indicami il volume in ml e conferma la proposta."
+        }
+    }
     fun sipFollowUp(text:String,lastReply:String):Boolean {
         val question=lastReply.startsWith("Hai indicato ")&&lastReply.contains("Quanti ml hai bevuto in totale")||
             lastReply.startsWith("Di quale bevanda e di quanti ml")||

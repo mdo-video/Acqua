@@ -326,15 +326,18 @@ class MainActivity : ComponentActivity() {
                 return
             }
             val previous = model.chat.dropLast(1).lastOrNull { it.first }?.second.orEmpty()
-            if (AssistantPolicy.isIntakeQuestion(text) || (AssistantPolicy.isFollowUp(text) && AssistantPolicy.isIntakeQuestion(previous))) {
-                model.addMsg(false, AssistantPolicy.intakeReply(model.goalMl))
+            val recentUsers = model.chat.dropLast(1).takeLast(8).filter { it.first }.map { it.second }
+            AssistantPolicy.sipVolume(text, recentUsers)?.let { serving ->
+                model.proposal = Model.Proposal(serving.ml, serving.kind)
+                model.addMsg(false, "Confermi ${serving.ml} ml di ${DRINKS[serving.kind].label.lowercase()}?")
                 return
             }
-            val sips=Regex("""^(?:(?:ho bevuto|registra|aggiungi)\s+)?\d{1,3}\s+sors[oi](?:\s+(?:abbondanti|grandi|piccoli|normali))?(?:\s+d(?:i\s+|['’])(.+?))?\s*[.!]?$""", RegexOption.IGNORE_CASE).matchEntire(text.trim())
-            if(sips!=null){
-                val beverage=sips.groupValues[1].trim()
-                model.addMsg(false,if(beverage.isBlank()) "Di quale bevanda e di quanti ml circa? Il volume di un sorso varia: indicami la quantità totale."
-                else "Hai indicato $beverage. Quanti ml hai bevuto in totale, circa? Scrivi la quantità in ml e la bevanda, poi conferma.")
+            AssistantPolicy.sipReply(text, recentUsers)?.let { reply ->
+                model.addMsg(false, reply)
+                return
+            }
+            if (AssistantPolicy.isIntakeQuestion(text) || (AssistantPolicy.isFollowUp(text) && AssistantPolicy.isIntakeQuestion(previous))) {
+                model.addMsg(false, AssistantPolicy.intakeReply(model.goalMl))
                 return
             }
             val lastReply=model.chat.dropLast(1).lastOrNull()?.takeIf{!it.first}?.second.orEmpty()
