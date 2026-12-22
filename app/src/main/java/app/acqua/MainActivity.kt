@@ -332,15 +332,16 @@ class MainActivity : ComponentActivity() {
                 model.addMsg(false, "Confermi ${serving.ml} ml di ${DRINKS[serving.kind].label.lowercase()}?")
                 return
             }
-            AssistantPolicy.sipReply(text, recentUsers, model.sipMl)?.let { reply ->
-                model.addMsg(false, reply)
+            val lastReply = model.chat.dropLast(1).lastOrNull()?.takeIf { !it.first }?.second.orEmpty()
+            AssistantPolicy.sipTurn(text, recentUsers, model.sipMl, lastReply)?.let { turn ->
+                turn.proposal?.let { model.proposal = Model.Proposal(it.ml, it.kind) }
+                model.addMsg(false, turn.reply)
                 return
             }
             if (AssistantPolicy.isIntakeQuestion(text) || (AssistantPolicy.isFollowUp(text) && AssistantPolicy.isIntakeQuestion(previous))) {
                 model.addMsg(false, AssistantPolicy.intakeReply(model.goalMl))
                 return
             }
-            val lastReply=model.chat.dropLast(1).lastOrNull()?.takeIf{!it.first}?.second.orEmpty()
             if(AssistantPolicy.sipFollowUp(text,lastReply)){
                 model.addMsg(false,"Mi serve la quantità totale in ml e la bevanda per preparare la registrazione. Non ho ancora registrato nulla.")
                 return

@@ -52,10 +52,23 @@ object AssistantPolicy {
     val SIP_RANGE = 1..999
     fun validSip(value: Int) = if (value in SIP_RANGE) value else DEFAULT_SIP_ML
 
-    fun sipReply(text: String, previousUsers: List<String>, sipMl: Int = DEFAULT_SIP_ML): String? {
+    data class SipTurn(val reply: String, val proposal: LocalCommand.Parsed? = null)
+
+    fun sipReply(text: String, previousUsers: List<String>, sipMl: Int = DEFAULT_SIP_ML): String? =
+        sipTurn(text, previousUsers, sipMl)?.reply
+
+    private val register = Regex("""(?:(?:ok|okay|sì|si|va bene)[, ]+)?(?:registra(?:lo|la|li|mi)?|aggiungi(?:lo|la|li)?|segna(?:lo|la|li)?|salva)(?: pure)?""")
+    private val logSource = Regex("""(?:(?:ho (?:appena )?bevuto|registra|aggiungi)\s+)?(?:${sipCount.pattern})(?:\s+(?:piccol[oi]|grand[ei]|abbondant[ei]|normal[ei]))?(?:\s+(?:di\s+|d')?(?:${drinks.pattern}))?""")
+
+    fun sipTurn(text: String, previousUsers: List<String>, sipMl: Int, lastReply: String = ""): SipTurn? {
         fun clean(s: String) = normalized(s).trimEnd('?', '.', '!').trim().replace(Regex("""\s+"""), " ")
         val current = clean(text)
-        val turns = previousUsers.takeLast(4).map(::clean) + current
+        val requested = register.matches(current) && '?' !in text
+        // Previous app versions showed a textual estimate without a confirmation card.
+        val priorEstimate = lastReply.startsWith("Per ") && lastReply.contains("stimerei circa") && lastReply.contains("ml a sorso")
+        if (requested && !priorEstimate) return SipTurn("Indica la bevanda e la quantità da registrare.")
+        if (lastReply.startsWith("Registrati ") && !sipCount.containsMatchIn(current)) return null
+        val turns = previousUsers.takeLast(4).map(::clean) + if (requested) emptyList() else listOf(current)
         val start = turns.indexOfLast { sipCount.containsMatchIn(it) }
         if (start < 0 || !turns.drop(start + 1).all { clarification.matches(it) }) return null
         val source = turns[start]
@@ -74,11 +87,21 @@ object AssistantPolicy {
         }
         val estimate = "Per $subject stimerei circa " + (count * unit) + " ml, in base ai $unit ml a sorso impostati. La quantità reale può variare."
         val question = text.contains('?') || Regex("""\b(traduci|converti|quanto|quanti|equivalgono|corrispondono|in ml)\b""").containsMatchIn(source)
-        return when {
-            question -> estimate
-            drink == null -> "$estimate Che cosa hai bevuto?"
-            else -> "$estimate Se vuoi registrare la bevanda, indicami il volume in ml e conferma la proposta."
+        if (question || previousUsers.lastOrNull()?.contains('?') == true && start < turns.lastIndex && !requested) return SipTurn(estimate)
+        if (drink == null) return SipTurn("$estimate Che cosa hai bevuto?")
+        val followUps = turns.drop(start + 1)
+        val simple = logSource.matches(source) && followUps.all {
+            drinks.matches(it.removePrefix("di ")) || it in setOf("piccoli","grandi","abbondanti","normali")
         }
+        if (!simple) return SipTurn(estimate)
+        val kind = when (drink) {
+            "acqua naturale", "acqua frizzante" -> "acqua"
+            else -> drink
+        }
+        val ml = count * unit
+        val serving = LocalCommand.parse("registra $ml ml di $kind")
+            ?: return SipTurn("$estimate Per registrare, specifica la bevanda e il volume in ml.")
+        return SipTurn("Per $subject stimo $ml ml ($unit ml a sorso). Confermi?", serving)
     }
     fun sipFollowUp(text:String,lastReply:String):Boolean {
         val question=lastReply.startsWith("Hai indicato ")&&lastReply.contains("Quanti ml hai bevuto in totale")||
