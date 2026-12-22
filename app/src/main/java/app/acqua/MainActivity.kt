@@ -332,7 +332,7 @@ class MainActivity : ComponentActivity() {
                 model.addMsg(false, "Confermi ${serving.ml} ml di ${DRINKS[serving.kind].label.lowercase()}?")
                 return
             }
-            AssistantPolicy.sipReply(text, recentUsers)?.let { reply ->
+            AssistantPolicy.sipReply(text, recentUsers, model.sipMl)?.let { reply ->
                 model.addMsg(false, reply)
                 return
             }
@@ -513,6 +513,7 @@ Se la quantità è solo una tua stima dall'immagine, NON usare add: usa propose_
 Per le domande, i consigli o l'analisi dei dati lascia "actions" vuoto e rispondi nel campo reply.
 Registra sempre il volume bevuto originale con il tipo giusto: latte e bevande vegetali (drink: latte) contribuiscono al 90% del volume all’obiettivo, per esempio 350 ml di latte valgono 315 ml. Le altre bevande analcoliche classificate contano per il loro volume; alcol e bevande non classificate restano nello storico ma non nell’obiettivo. Non è una misura dell’assorbimento. Non prescrivere obiettivi o recuperi; un riferimento generale EFSA è 1,5–2 L di acqua da bere, non un target individuale. Segui eventuali restrizioni mediche. Non suggerire set_goal se non richiesto esplicitamente.
 Stato attuale dell'app:
+Volume personale per sorso: ${m.sipMl} ml. Per stimare il volume moltiplica i sorsi per questo valore.
 Data e ora: $now
 Obiettivo giornaliero: ${m.goalMl} ml
 Conteggiato oggi per l'obiettivo: ${m.todayMl()} ml (${today.ifEmpty { "nessuna bevuta" }})

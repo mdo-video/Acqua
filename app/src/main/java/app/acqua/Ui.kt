@@ -1160,6 +1160,32 @@ fun Options(m: Model, a: MainActivity, aiRequest:Int=0, editProfile: () -> Unit)
                 if (m.snoozeUntil > System.currentTimeMillis()) TextButton(onClick = { Reminder.resume(c) }) { Text("Termina pausa temporanea") }
             }
         }
+        if (section == 2) {
+            var editingSip by rememberSaveable { mutableStateOf(false) }
+            SettingsRow("drop", "Volume per sorso", "${m.sipMl} ml", onClick = { editingSip = true })
+            if (editingSip) {
+                var draft by rememberSaveable { mutableStateOf(m.sipMl.toString()) }
+                val amount = draft.toIntOrNull()?.takeIf { it in AssistantPolicy.SIP_RANGE }
+                AlertDialog(
+                    onDismissRequest = { editingSip = false },
+                    title = { Text("Volume per sorso") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(draft, { if (it.length <= 3 && it.all(Char::isDigit)) draft = it },
+                                label = { Text("Millilitri per sorso") }, singleLine = true,
+                                isError = amount == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            Text(if (amount == null) "Inserisci un valore da 1 a 999 ml."
+                                else "Con questo valore l’assistente stima ${amount * 10} ml per 10 sorsi.",
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                    },
+                    confirmButton = { TextButton(enabled = amount != null, onClick = {
+                        if (amount != null) { m.sipMl = amount; m.save(); editingSip = false }
+                    }) { Text("Salva") } },
+                    dismissButton = { TextButton(onClick = { editingSip = false }) { Text("Annulla") } }
+                )
+            }
+        }
         if (section == 2) Sect("Bevande preferite") {
             if (m.favs.isEmpty()) {
                 Text("Nessuna. Aggiungila qui o chiedilo all'assistente, per esempio: la mia borraccia è da 750 ml.", color = cs.onSurfaceVariant)

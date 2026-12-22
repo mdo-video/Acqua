@@ -48,7 +48,11 @@ object AssistantPolicy {
         return LocalCommand.parse("registra $amount di $beverage")
     }
 
-    fun sipReply(text: String, previousUsers: List<String>): String? {
+    const val DEFAULT_SIP_ML = 45
+    val SIP_RANGE = 1..999
+    fun validSip(value: Int) = if (value in SIP_RANGE) value else DEFAULT_SIP_ML
+
+    fun sipReply(text: String, previousUsers: List<String>, sipMl: Int = DEFAULT_SIP_ML): String? {
         fun clean(s: String) = normalized(s).trimEnd('?', '.', '!').trim().replace(Regex("""\s+"""), " ")
         val current = clean(text)
         val turns = previousUsers.takeLast(4).map(::clean) + current
@@ -62,19 +66,13 @@ object AssistantPolicy {
         val count = token.toIntOrNull() ?: if (token == "un") 1 else numbers.indexOf(token)
         val exchange = turns.drop(start).joinToString(" ")
         val drink = drinks.findAll(exchange).lastOrNull()?.value
-        val size = Regex("""\b(piccol[oi]|grand[ei]|abbondant[ei]|normal[ei])\b""").findAll(exchange).lastOrNull()?.value
-        // Illustrative assumptions, never diary entries.
-        val unit = when (size?.take(3)) {
-            "pic" -> 5
-            "gra", "abb" -> 15
-            else -> 10
-        }
+        val unit = validSip(sipMl)
         val subject = (if (count == 1) "1 sorso" else "$count sorsi") + when {
             drink == null -> ""
             drink.startsWith("acqua") -> " d’$drink"
             else -> " di $drink"
         }
-        val estimate = "Per $subject stimerei circa " + (count * unit) + " ml, ipotizzando $unit ml a sorso. La quantità reale può variare."
+        val estimate = "Per $subject stimerei circa " + (count * unit) + " ml, in base ai $unit ml a sorso impostati. La quantità reale può variare."
         val question = text.contains('?') || Regex("""\b(traduci|converti|quanto|quanti|equivalgono|corrispondono|in ml)\b""").containsMatchIn(source)
         return when {
             question -> estimate

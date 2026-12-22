@@ -165,6 +165,7 @@ class Model private constructor(c: Context) {
     var theme by mutableStateOf(p.getInt("theme", 0))
     var weight by mutableStateOf(p.getInt("weight", 70))
     var activity by mutableStateOf(p.getInt("activity", 1).coerceIn(0, 2))
+    var sipMl by mutableStateOf(AssistantPolicy.validSip(p.getInt("sipMl", AssistantPolicy.DEFAULT_SIP_ML)))
     var goalMl by mutableStateOf(p.getInt("goal", HydrationScience.DEFAULT_GOAL).coerceIn(1000, 6000))
     var profileDone by mutableStateOf(p.getBoolean("done", false))
     var startH by mutableStateOf(p.getInt("sh", 8).coerceIn(5, 22))
@@ -505,6 +506,7 @@ class Model private constructor(c: Context) {
             lastGoal = goalMl
         }
         p.edit().putInt("theme", theme).putInt("weight", weight).putInt("activity", activity)
+            .putInt("sipMl", sipMl)
             .putInt("goal", goalMl).putBoolean("done", profileDone).putInt("sh", startH).putInt("eh", endH)
             .putInt("evm", everyMin).putBoolean("nt", notify).putBoolean("linked", linked).putBoolean("coach_on", coachOn).putBoolean("coach_ai_auto", coachAiAuto)
             .putInt("context_mode", contextMode).putInt("work_start", workStart).putInt("work_end", workEnd)
