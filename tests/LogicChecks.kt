@@ -210,5 +210,11 @@ fun main() {
     verify("AI unauthorized stops", AiRetryRules.decision(403,1,false) == AiRetryRules.Decision.STOP)
     verify("AI bad request stops", AiRetryRules.decision(400,1,false) == AiRetryRules.Decision.STOP)
     verify("AI transport error stops", AiRetryRules.decision(0,1,false) == AiRetryRules.Decision.STOP)
+    verify("MDO default local never uploads", MdoAiRouting.choose(false,true,false,true)==MdoAiRouting.Route.NONE)
+    verify("MDO local preferred", MdoAiRouting.choose(false,true,true,true)==MdoAiRouting.Route.LOCAL)
+    verify("MDO cloud chosen without Gemma", MdoAiRouting.choose(false,false,false,true)==MdoAiRouting.Route.CLOUD)
+    verify("MDO cloud unavailable falls back local", MdoAiRouting.choose(false,false,true,false)==MdoAiRouting.Route.LOCAL)
+    verify("MDO never upload photo", MdoAiRouting.choose(true,false,false,true)==MdoAiRouting.Route.NONE)
+    verify("MDO photo local even in cloud mode", MdoAiRouting.choose(true,false,true,true)==MdoAiRouting.Route.LOCAL)
     println("$count checks passed")
 }

@@ -1125,7 +1125,7 @@ fun Options(m: Model, a: MainActivity, aiRequest:Int=0, editProfile: () -> Unit)
                 Text("Personalizzazione AI automatica", Modifier.weight(1f))
                 Switch(checked = m.coachAiAuto, enabled = m.coachOn, onCheckedChange = { m.coachAiAuto = it; commit() })
             }
-            Text("Con il tuo consenso, Gemini riceve al massimo una volta al giorno percentuali aggregate per fascia oraria, numero di giorni registrati e ritmo abituale. Non riceve nomi, singole bevute o posizione. Può consumare quota API.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Text("Con il tuo consenso, Gemini riceve al massimo una volta al giorno percentuali aggregate per fascia oraria, numero di giorni registrati e ritmo abituale. Non riceve nomi, singole bevute o posizione. Usa la quota condivisa MDO AI solo se hai scelto Gemini online.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         if (section == 1) Sect("Promemoria") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1289,20 +1289,7 @@ fun Options(m: Model, a: MainActivity, aiRequest:Int=0, editProfile: () -> Unit)
                 )
             }
         }
-        if (section == 4) Sect("AI locale e Vision") { AcquaLocalAiSettings() }
-        if (section == 4) Sect("Assistente AI (Gemini · alternativa cloud)") {
-            OutlinedTextField(
-                value = m.aiKey, onValueChange = { m.aiKey = it.trim(); m.saveAiSettings() },
-                label = { Text("Chiave API") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = m.aiModel, onValueChange = { m.aiModel = it.trim(); m.saveAiSettings() },
-                label = { Text("Modello") }, singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
-            Text("Incolla la chiave API di Google AI Studio. Se il modello non è più disponibile, cambia il nome qui.", color = cs.onSurfaceVariant)
-        }
+        if (section == 4) Sect("Assistente AI") { AcquaLocalAiSettings() }
         if (section == 3) Sect("Sincronizzazione Google Drive") {
             if (m.syncStatus.isNotEmpty()) Text(m.syncStatus, color = cs.onSurfaceVariant)
             Button(onClick = { a.startSync() }) { Text(if (m.linked) "Sincronizza ora" else "Accedi e sincronizza") }
@@ -1442,7 +1429,7 @@ fun Assistant(m: Model, a: MainActivity,onExit:()->Unit,onConfigure:()->Unit) {
                 AssistantMark()
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("Assistente", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(if (m.aiBusy) "Elaborazione in corso" else if (AcquaLocalAi.active(a)) "Acqua AI · Gemma locale" else if (AcquaLocalAi.preferred(a)||m.aiKey.isBlank()) "Offline · AI da configurare" else "Acqua AI · Gemini",
+                    Text(if (m.aiBusy) "Elaborazione in corso" else if (AcquaLocalAi.preferred(a)) "MDO AI · Gemma offline" else "MDO AI · Gemini online (fallback locale)",
                         color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 }
                 IconButton(onClick = { m.newChat(); text = "" }) { Icon(Icons.Default.Add, "Nuova chat") }

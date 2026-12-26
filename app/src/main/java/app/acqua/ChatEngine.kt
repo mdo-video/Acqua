@@ -99,22 +99,8 @@ object ChatEngine {
     fun request(c: Context, m: Model, id: Long, sys: String, raw: String, history: List<Pair<Boolean, String>>) {
         if (id == 0L || m.chatState(id).busy) return
         val context = c.applicationContext
-        val key = m.aiKey
-        val aiModel = m.aiModel
         val hasPhoto=ChatPhotos.id(raw)!=null
-        val local = AcquaLocalAi.active(context,hasPhoto)
-        if (!local && (key.isBlank()||AcquaLocalAi.preferred(context))) {
-            val reason=if(hasPhoto) "Il modello leggero MDO AI gestisce solo testo. Per le foto serve un modello Vision compatibile oppure il cloud scelto esplicitamente."
-            else when(SharedMdoAi.state(context)){
-                SharedMdoAi.State.MISSING->"Configura MDO AI: installa l'app MDO AI dallo store."
-                SharedMdoAi.State.NOT_AUTHORIZED->"Configura MDO AI: apri Modello e abilita l'accesso per Acqua."
-                SharedMdoAi.State.MODEL_MISSING->"Configura MDO AI: importa il file Gemma 3 da 584 MB nella sezione Modello."
-                SharedMdoAi.State.UNAVAILABLE->"Configura MDO AI: collegamento locale non disponibile. Apri MDO AI e controlla il modello."
-                SharedMdoAi.State.READY->"Configura MDO AI: attiva Preferisci AI locale nelle impostazioni di Acqua."
-            }
-            m.setChatState(id, ChatState(error = reason))
-            return
-        }
+        val preferLocal=AcquaLocalAi.preferred(context)
         m.setChatState(id, ChatState(busy = true))
         activeRequests++
         // A visible foreground service prevents ordinary backgrounding from suspending a request.
@@ -124,24 +110,26 @@ object ChatEngine {
                 val r = networkSlots.withPermit {
                     if (id in m.delConvs) return@withPermit null
                     withContext(Dispatchers.IO) {
-                    if(local){
+                        val shared=SharedMdoAi.status(context)
+                        val localReady=AcquaLocalAi.active(context,hasPhoto)
+                        val route=MdoAiRouting.choose(hasPhoto,preferLocal,localReady,shared.cloudReady)
+                        if(route==MdoAiRouting.Route.CLOUD){
+                            try {
+                                return@withContext AcquaLocalAi.askCloud(context,sys,history)
+                            } catch(e:CancellationException){throw e}
+                            catch(e:Exception){
+                                if(!AcquaLocalAi.active(context,false))throw e
+                                // On cloud failure, fall back to local only.
+                            }
+                        } else if(route==MdoAiRouting.Route.NONE){
+                            error(if(hasPhoto)"Per le foto serve Vision locale. Le immagini non vengono inviate a Gemini."
+                                else if(!preferLocal)shared.cloudLabel()
+                                else "Gemma non disponibile. Apri MDO AI o scegli Gemini online in Opzioni > App.")
+                        }
                         val photo=ChatPhotos.id(raw)?.let { ChatPhotos.read(context,it) ?: error("Foto non disponibile. Allega nuovamente la foto.") }
-                        try { return@withContext AcquaLocalAi.ask(context,sys,history,photo,if(photo!=null)ChatPhotos.caption(raw) else null) }
+                        try { AcquaLocalAi.ask(context,sys,history,photo,if(photo!=null)ChatPhotos.caption(raw) else null) }
                         catch(e:LinkageError){throw IllegalStateException("Motore locale non disponibile su questo dispositivo.",e)}
                         finally { photo?.recycle() }
-                    }
-                    var image: String? = null
-                    var userText: String? = null
-                    ChatPhotos.id(raw)?.let { photoId ->
-                        val photo = ChatPhotos.read(context, photoId) ?: error("Foto non disponibile su questo dispositivo. Allega nuovamente la foto.")
-                        try {
-                            image = Media.base64(photo)
-                            val code = Media.barcode(photo)
-                            val extra = if (code != null) Media.lookup(code) + "\n" else "Nessun codice a barre leggibile nella foto.\n"
-                            userText = extra + ChatPhotos.caption(raw).ifBlank { "Identifica la bevanda e proponi una quantità da confermare." }
-                        } finally { photo.recycle() }
-                    }
-                    Ai.ask(key, sys, history, image, userText, aiModel)
                     }
                 } ?: return@launch
                 if (id in m.delConvs) return@launch

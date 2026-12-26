@@ -66,20 +66,22 @@ fun HydrationCoachCard(m: Model, now: Long) {
     var expanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var research by remember { mutableStateOf<Ai.Research?>(null) }
-    var researchBusy by remember { mutableStateOf(false) }
-    var researchStatus by remember { mutableStateOf("") }
-    val useAi = m.coachOn && m.coachAiAuto && m.aiKey.isNotBlank()
+    var shared by remember { mutableStateOf(SharedMdoAi.Status()) }
+    LaunchedEffect(Unit){
+        while(true){
+            shared=withContext(Dispatchers.IO){SharedMdoAi.status(c)}
+            kotlinx.coroutines.delay(5000)
+        }
+    }
+    val useAi = m.coachOn && m.coachAiAuto && !AcquaLocalAi.preferred(c) && shared.cloudReady
     // Only with explicit opt-in; one attempt per local day, no individual drink data.
     LaunchedEffect(day, useAi, pattern.days) {
         if (useAi && pattern.days >= 3 && m.coachAiAttemptDay != day && !busy) {
             m.markCoachAiAttempt(day)
             busy = true
-            val key = m.aiKey
-            val model = m.aiModel
             try {
-                val result = withContext(Dispatchers.IO) { CoachHabits.select(key, model, pattern) }
-                if (m.coachOn && m.coachAiAuto && m.aiKey == key) {
+                val result = withContext(Dispatchers.IO) { CoachHabits.select(c, pattern) }
+                if (m.coachOn && m.coachAiAuto && !AcquaLocalAi.preferred(c) && shared.authorized) {
                     m.setCoachAi(day, result.gap, result.tip)
                     Reminder.reschedule(c)
                 }
@@ -179,62 +181,15 @@ fun HydrationCoachCard(m: Model, now: Long) {
                 if (aiActive && m.coachAiTip.isNotBlank()) Text(m.coachAiTip, style = MaterialTheme.typography.bodyMedium)
                 if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 if (!m.coachAiAuto) Text("Attiva la personalizzazione AI in Opzioni > Promemoria per adattare automaticamente gli intervalli alle abitudini.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                else if (m.aiKey.isBlank()) Text("Configura la chiave Gemini in Opzioni > App.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                else if (AcquaLocalAi.preferred(c) || !shared.cloudReady) Text("Per la personalizzazione online, scegli Gemini in Opzioni > App e autorizza Acqua in MDO AI.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 else if (pattern.days < 3) Text("Servono almeno 3 giorni con registrazioni per l'analisi AI.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 Text("Ricalcolato dopo ogni bevuta. Gli orari sono opportunità, non obblighi. Nessun recupero forzato la sera.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 TextButton(onClick = { uri.openUri("https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/water-drinks-nutrition/") }) { Text("NHS") }
                 TextButton(onClick = { uri.openUri("https://www.efsa.europa.eu/en/safe2eat/your-nutrition-needs") }) { Text("EFSA") }
-                TextButton(enabled = !researchBusy && m.aiKey.isNotBlank(), onClick = {
-                    val key = m.aiKey
-                    val model = m.aiModel
-                    researchBusy = true
-                    researchStatus = ""
-                    scope.launch {
-                        try {
-                            research = withContext(Dispatchers.IO) { Ai.researchHydration(key, model) }
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { research = null; researchStatus = "Ricerca online non disponibile. Consulta le fonti NHS ed EFSA qui sopra." }
-                        finally { researchBusy = false }
-                    }
-                }) { Text(if (researchBusy) "Ricerca…" else "Cerca fonti online") }
             }
-            if (researchStatus.isNotBlank()) Text(researchStatus, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            research?.let { result ->
-                Text("Fonti trovate con Google Search", style = MaterialTheme.typography.titleSmall)
-                Text("Ricerca generale, senza dati personali. I risultati non modificano le quantità del piano.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                result.sources.forEach { source ->
-                    TextButton(onClick = { uri.openUri(source.url) }) { Text(source.title) }
-                }
-                if (result.suggestions.isNotBlank()) SearchSuggestions(result.suggestions)
-            }
+            Text("Consulta le fonti istituzionali. La ricerca web con Gemini non è ancora disponibile tramite MDO AI.",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
         }
     }
-}
-
-@Composable
-private fun SearchSuggestions(html: String) {
-    val uri = LocalUriHandler.current
-    androidx.compose.ui.viewinterop.AndroidView(
-        modifier = Modifier.fillMaxWidth().height(100.dp),
-        factory = { context ->
-            android.webkit.WebView(context).apply {
-                settings.javaScriptEnabled = false
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.blockNetworkLoads = true
-                webViewClient = object : android.webkit.WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
-                        val target = request?.url
-                        if (target?.scheme == "https" && target.host in listOf("www.google.com", "google.com", "www.google.it")) {
-                            runCatching { uri.openUri(target.toString()) }
-                        }
-                        return true
-                    }
-                }
-            }
-        },
-        update = { it.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null) }
-    )
 }

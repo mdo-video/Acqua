@@ -65,9 +65,12 @@ object CoachHabits {
     fun summary(p: Pattern): String =
         "Giorni registrati: ${p.days}; percentuale mattina ${p.morning}, pomeriggio ${p.afternoon}, sera ${p.evening}; intervallo mediano ${p.gap.coerceIn(30, 240)} minuti."
     data class Personalization(val gap: Int, val tip: String)
-    fun select(key: String, model: String, p: Pattern): Personalization {
+    fun select(c: android.content.Context, p: Pattern): Personalization {
         val sys = "Personalizza un piano di promemoria di benessere. Scegli un intervallo tra 60, 75 e 90 minuti e un suggerimento tra morning, meals, bottle, evening, regular. Scegli 60 se le bevute sono molto concentrate la sera, 75 per regolarita e 90 se l'intervallo abituale e lungo. Non prescrivere quantita, non diagnosticare, non modificare l'obiettivo. Rispondi solo JSON con gap e tip."
-        val r = Ai.ask(key, sys, listOf(true to summary(p)), model = model)
+        check(!AcquaLocalAi.preferred(c)){"Gemini non autorizzato"}
+        val raw=SharedMdoAi.askCloud(c,sys+"\n"+summary(p)).trim()
+            .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val r=org.json.JSONObject(raw)
         val gap = r.optInt("gap", 0)
         val tip = CoachTips.tips[r.optString("tip").lowercase()]
         require(gap in listOf(60, 75, 90) && tip != null) { "Risposta AI non valida" }

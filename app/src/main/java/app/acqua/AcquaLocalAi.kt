@@ -7,9 +7,33 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object AcquaLocalAi {
-    fun preferred(c: Context) = c.getSharedPreferences("local-ai", Context.MODE_PRIVATE).getBoolean("preferred",true)
-    fun setPreferred(c: Context,value:Boolean) { c.getSharedPreferences("local-ai",Context.MODE_PRIVATE).edit().putBoolean("preferred",value).apply() }
-    fun active(c: Context, photo:Boolean=false) = preferred(c)&&(LocalAi.ready(c)||(!photo&&SharedMdoAi.state(c)==SharedMdoAi.State.READY))
+    // Do not migrate old API-key settings into cloud consent.
+    fun preferred(c: Context) = !c.getSharedPreferences("local-ai", Context.MODE_PRIVATE).getBoolean("mdo_cloud_consent_v2",false)
+    fun setPreferred(c: Context,value:Boolean) { c.getSharedPreferences("local-ai",Context.MODE_PRIVATE).edit().putBoolean("mdo_cloud_consent_v2",!value).apply() }
+    fun active(c: Context, photo:Boolean=false) = LocalAi.ready(c)||(!photo&&SharedMdoAi.state(c)==SharedMdoAi.State.READY)
+    fun askCloud(c:Context,system:String,history:List<Pair<Boolean,String>>):JSONObject{
+        check(!preferred(c)){"Gemini non autorizzato in Acqua"}
+        val instructions=system.substringBefore("Stato attuale dell'app:")
+        val diary=system.substringAfter("Stato attuale dell'app:","").lineSequence().map{it.trim()}
+            .filter{it.startsWith("Volume personale per sorso:")||it.startsWith("Obiettivo giornaliero:")||
+                it.startsWith("Conteggiato oggi per l'obiettivo:")||it.startsWith("Ultimi 7 giorni:")}
+            .map{if(it.startsWith("Conteggiato oggi"))it.substringBefore(" (") else it}
+            .joinToString("\n").take(1500)
+        val prompt=buildString{
+            append(instructions.take(6500))
+            append("\nSolo riepilogo del diario, senza singole bevute o profilo:\n").append(diary)
+            append("\nNon inventare dati mancanti. Non affermare di aver registrato una bevuta prima della conferma. Non proporre obiettivi o recuperi forzati. Non fornire diagnosi.\n")
+            history.takeLast(6).forEach{(user,txt)->
+                append(if(user)"\nUtente: " else "\nAssistente: ")
+                append(ChatMessageText.caption(txt).take(450))
+            }
+            append("\nRispondi con il solo oggetto JSON.")
+        }
+        val raw=SharedMdoAi.askCloud(c,prompt).trim()
+            .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        require(raw.isNotBlank()){"Risposta Gemini vuota. Tocca Riprova."}
+        return runCatching{JSONObject(raw)}.getOrElse{JSONObject().put("reply",raw).put("actions",JSONArray())}
+    }
     fun ask(c: Context, system: String, history: List<Pair<Boolean,String>>, photo: Bitmap?, caption: String?): JSONObject {
         val prompt=buildString {
             append(system.take(6500))

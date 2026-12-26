@@ -21,14 +21,16 @@ fun AcquaLocalAiSettings(){
     val scope=rememberCoroutineScope()
     var ready by remember { mutableStateOf(LocalAi.ready(c)) }
     var prefer by remember { mutableStateOf(AcquaLocalAi.preferred(c)) }
+    var consent by remember { mutableStateOf(false) }
+    var visionExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
     val supported=LocalAi.supported(c)
-    var sharedState by remember{mutableStateOf(SharedMdoAi.State.UNAVAILABLE)}
+    var shared by remember{mutableStateOf(SharedMdoAi.Status())}
     LaunchedEffect(Unit){
         while(true){
-            sharedState=withContext(Dispatchers.IO){SharedMdoAi.state(c)}
+            shared=withContext(Dispatchers.IO){SharedMdoAi.status(c)}
             kotlinx.coroutines.delay(2000)
         }
     }
@@ -43,21 +45,36 @@ fun AcquaLocalAiSettings(){
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text("MDO AI · Gemma 3 1B",style=MaterialTheme.typography.titleMedium)
-        Text(when(sharedState){
-            SharedMdoAi.State.READY->"Collegata · modello pronto"
-            SharedMdoAi.State.MISSING->"Installa MDO AI da MDO App Store"
-            SharedMdoAi.State.NOT_AUTHORIZED->"Apri MDO AI e autorizza Acqua nella sezione Modello"
-            SharedMdoAi.State.MODEL_MISSING->"Apri MDO AI e importa il modello leggero"
-            SharedMdoAi.State.UNAVAILABLE->"Verifica la connessione locale con MDO AI"
+        Text("MDO AI",style=MaterialTheme.typography.titleMedium)
+        Text("Gemma offline · "+when(shared.state){
+            SharedMdoAi.State.READY->"Pronto"
+            SharedMdoAi.State.MODEL_MISSING->"Modello non installato"
+            SharedMdoAi.State.MISSING->"MDO AI non installata"
+            SharedMdoAi.State.NOT_AUTHORIZED->"Acqua non autorizzata"
+            SharedMdoAi.State.UNAVAILABLE->"Collegamento non disponibile"
         },style=MaterialTheme.typography.bodyMedium)
-        Button(onClick={SharedMdoAi.open(c)},modifier=Modifier.fillMaxWidth()){Text(if(sharedState==SharedMdoAi.State.MISSING)"Scarica MDO AI" else "Apri MDO AI")}
-        Text("Un solo modello da circa 584 MB per le app MDO. Supporta richieste testuali offline.",style=MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
-            Text("Preferisci AI locale",modifier=Modifier.weight(1f))
-            Switch(checked=prefer,onCheckedChange={prefer=it;AcquaLocalAi.setPreferred(c,it)},enabled=!busy)
+        Text("Gemini online · "+shared.cloudLabel(),style=MaterialTheme.typography.bodyMedium,
+            color=if(shared.cloudReady)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick={SharedMdoAi.open(c)},modifier=Modifier.fillMaxWidth()){Text(if(shared.state==SharedMdoAi.State.MISSING)"Scarica MDO AI" else "Apri MDO AI")}
+        Text("Configura e autorizza i motori una sola volta in MDO AI. Nessuna chiave API in Acqua.",style=MaterialTheme.typography.bodySmall)
+        Text("Motore per la chat",style=MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FilterChip(selected=prefer,onClick={prefer=true;AcquaLocalAi.setPreferred(c,true)},label={Text("Gemma offline")},modifier=Modifier.weight(1f))
+            FilterChip(selected=!prefer,onClick={if(prefer)consent=true},label={Text("Gemini online")},modifier=Modifier.weight(1f))
         }
+        Text(if(prefer)"Solo elaborazione locale. Nessun invio al cloud."
+            else "Gemini elabora i messaggi e i riepiloghi essenziali del diario. Se non disponibile, usa Gemma.",style=MaterialTheme.typography.bodySmall)
+        if(consent)AlertDialog(onDismissRequest={consent=false},title={Text("Usare Gemini online?")},
+            text={Text("Le richieste della chat e un riepilogo del diario possono essere elaborati da Google tramite MDO AI. Le foto restano sul dispositivo; le singole bevute e il profilo non vengono aggiunti dal diario. Le richieste automatiche del piano richiedono un consenso separato. Puoi tornare a Gemma in qualsiasi momento.")},
+            confirmButton={TextButton(onClick={prefer=false;AcquaLocalAi.setPreferred(c,false);consent=false}){Text("Consenti")}},
+            dismissButton={TextButton(onClick={consent=false}){Text("Annulla")}})
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            Text("Foto ed etichette · facoltativo",modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            TextButton(onClick={visionExpanded=!visionExpanded}){Text(if(visionExpanded)"Chiudi" else "Opzioni")}
+        }
+        Text(if(ready)"Vision offline pronta" else "Solo per il riconoscimento delle immagini; non serve alla chat testuale.",style=MaterialTheme.typography.bodySmall)
+        if(visionExpanded){
         Text("Vision locale · Gemma 4 E2B",style=MaterialTheme.typography.titleMedium)
         Text(when{!supported->"Richiede Android ARM64 e circa 8 GB di RAM";ready->"Installato · Offline";else->"Modello separato dall’APK · circa 2,6 GB"},style=MaterialTheme.typography.bodyMedium)
         Text("Chat, foto ed etichette elaborate sul dispositivo. I dati non vengono inviati al cloud durante l'inferenza locale.",style=MaterialTheme.typography.bodySmall)
@@ -68,6 +85,6 @@ fun AcquaLocalAiSettings(){
         if(ready)OutlinedButton(onClick={busy=true;scope.launch{withContext(Dispatchers.IO){LocalAi.remove(c)};ready=false;busy=false;message="Modello rimosso"}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Rimuovi modello")}
         if(busy){LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth());Text("$progress%")}
         if(message.isNotEmpty())Text(message,style=MaterialTheme.typography.bodySmall)
-        Text("Per usare Gemini, disattiva Preferisci AI locale e configura la chiave API. Nessun invio al cloud automatico.",style=MaterialTheme.typography.bodySmall)
+        }
     }
 }
